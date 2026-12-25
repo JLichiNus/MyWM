@@ -1,4 +1,6 @@
 #include "Renderer.hpp"
+#include "../state/workspace/Grid.hpp"
+#include "../state/workspace/Overview.hpp"
 #include "../Compositor.hpp"
 #include "../helpers/math/Math.hpp"
 #include <algorithm>
@@ -231,12 +233,29 @@ WP<Render::GL::CHyprOpenGLImpl> IHyprRenderer::glBackend() {
     return Render::GL::g_pHyprOpenGL;
 }
 
+static PHLWINDOW gridDragOverlay(const PHLMONITOR& monitor) {
+    const auto HELD = g_layoutManager->dragController()->gridDraggedWindow();
+    if (validMapped(HELD) && !HELD->isHidden() && HELD->m_monitor == monitor)
+        return HELD;
+
+    if (const auto* SLIDE = State::Workspace::Grid::slide(monitor)) {
+        const auto DROPPED = SLIDE->draggedWindow.lock();
+        if (validMapped(DROPPED) && !DROPPED->isHidden() && DROPPED->m_workspace == SLIDE->to && !(DROPPED->m_state & WINDOW_STATE_PINNED))
+            return DROPPED;
+    }
+
+    return nullptr;
+}
+
 bool IHyprRenderer::shouldRenderWindow(PHLWINDOW pWindow, PHLMONITOR pMonitor) {
     if (!pWindow->presentation().visibleOnMonitor(pMonitor))
         return false;
 
     if (!pWindow->m_workspace)
         return false;
+
+    if (pWindow->m_monitor == pMonitor && pWindow == g_layoutManager->dragController()->gridDraggedWindow())
+        return true;
 
     if (pWindow->m_state & WINDOW_STATE_PINNED)
         return true;
@@ -247,6 +266,12 @@ bool IHyprRenderer::shouldRenderWindow(PHLWINDOW pWindow, PHLMONITOR pMonitor) {
         return true;
 
     const auto PWINDOWWORKSPACE = pWindow->m_workspace;
+    if (PWINDOWWORKSPACE->m_monitor != pMonitor) {
+        const auto* SLIDE = State::Workspace::Grid::slide(PWINDOWWORKSPACE->m_monitor.lock());
+        if (SLIDE && (SLIDE->from == PWINDOWWORKSPACE || SLIDE->to == PWINDOWWORKSPACE))
+            return false;
+    }
+
     if (PWINDOWWORKSPACE && PWINDOWWORKSPACE->m_monitor == pMonitor) {
         if (PWINDOWWORKSPACE->m_renderOffset->isBeingAnimated() || PWINDOWWORKSPACE->m_alpha->isBeingAnimated() || PWINDOWWORKSPACE->m_forceRendering)
             return true;
@@ -334,7 +359,13 @@ bool IHyprRenderer::shouldRenderMonitor(PHLMONITOR monitor) {
 
 bool IHyprRenderer::shouldRenderWindowInScene(PHLWINDOW window, PHLMONITOR monitor, PHLWORKSPACE workspace, eSceneMode mode) {
     if (mode == eSceneMode::MONITOR)
-        return sceneSelectsWindow(mode, {.monitorVisible = shouldRenderWindow(window, monitor)});
+        return window != g_layoutManager->dragController()->gridDraggedWindow() && sceneSelectsWindow(mode, {.monitorVisible = shouldRenderWindow(window, monitor)});
+
+    if (mode == eSceneMode::WORKSPACE_SLIDE && window == gridDragOverlay(monitor))
+        return false;
+
+    if (mode == eSceneMode::WORKSPACE_OVERVIEW && window == State::Workspace::Overview::draggedWindow())
+        return false;
 
     return sceneSelectsWindow(mode,
                               {
@@ -1255,7 +1286,9 @@ void IHyprRenderer::renderAllClientsForWorkspace(CRenderContext& ctx, PHLMONITOR
         return;
     }
 
-    const auto SHELL_WORKSPACE = mode == eSceneMode::MONITOR ? nullptr : pWorkspace;
+    const auto  SHELL_WORKSPACE = mode == eSceneMode::MONITOR ? nullptr : pWorkspace;
+    const auto* SLIDE           = mode == eSceneMode::MONITOR ? State::Workspace::Grid::slide(pMonitor) : nullptr;
+
     if LIKELY (sceneIncludesShell(mode) && !*PXPMODE) {
         renderMonitorBackground(ctx, pMonitor, time, SHELL_WORKSPACE, mode);
 
@@ -1271,7 +1304,23 @@ void IHyprRenderer::renderAllClientsForWorkspace(CRenderContext& ctx, PHLMONITOR
     if (preBlurQueued(ctx))
         addPassElement(ctx, makeUnique<CPreBlurElement>());
 
-    if UNLIKELY /* subjective? */ (Fullscreen::controller()->hasFullscreen(pWorkspace))
+    if (SLIDE) {
+        const CBox VIEWPORT{{}, pMonitor->m_transformedSize};
+        for (const auto& workspace : {SLIDE->from, SLIDE->to}) {
+            const auto OFFSET = (workspace->m_renderOffset->value() * pMonitor->m_scale).round();
+            const auto CLIP   = CBox{OFFSET, pMonitor->m_transformedSize}.intersection(VIEWPORT);
+            if (CLIP.empty())
+                continue;
+
+            pass.setClip(CLIP);
+            if (Fullscreen::controller()->hasFullscreen(workspace))
+                renderWorkspaceWindowsFullscreen(ctx, pMonitor, workspace, time, eSceneMode::WORKSPACE_SLIDE);
+            else
+                renderWorkspaceWindows(ctx, pMonitor, workspace, time, eSceneMode::WORKSPACE_SLIDE);
+            renderFadeouts(ctx, pMonitor, Desktop::FADEOUT_PLANE_POPUP, workspace, eSceneMode::WORKSPACE_SLIDE);
+        }
+        pass.setClip(std::nullopt);
+    } else if UNLIKELY /* subjective? */ (Fullscreen::controller()->hasFullscreen(pWorkspace))
         renderWorkspaceWindowsFullscreen(ctx, pMonitor, pWorkspace, time, mode);
     else
         renderWorkspaceWindows(ctx, pMonitor, pWorkspace, time, mode);
@@ -1325,6 +1374,16 @@ void IHyprRenderer::renderAllClientsForWorkspace(CRenderContext& ctx, PHLMONITOR
 
     if (mode != eSceneMode::MONITOR)
         renderFadeouts(ctx, pMonitor, Desktop::FADEOUT_PLANE_WINDOW_PINNED, pWorkspace, mode);
+
+    // A held window stays in output coordinates, including the end of a slide after a drop.
+    if (const auto DRAGGED = mode == eSceneMode::MONITOR ? gridDragOverlay(pMonitor) : nullptr) {
+        auto presentation = DRAGGED->presentation().renderPresentation(eSceneMode::WORKSPACE_WINDOWS);
+        if (DRAGGED == g_layoutManager->dragController()->gridDraggedWindow()) {
+            presentation.fadeAlpha    = DRAGGED->presentation().alphaValue(WINDOW_ALPHA_FADE) * DRAGGED->presentation().alphaValue(WINDOW_ALPHA_LAYOUT);
+            presentation.alphaVisible = presentation.fadeAlpha * presentation.alpha > 0.F;
+        }
+        renderWindow(ctx, DRAGGED, pMonitor, presentation, time, true, RENDER_PASS_ALL);
+    }
 
     Event::bus()->m_events.render.stage.emit({RENDER_POST_WINDOWS, pMonitor, ctx});
 
@@ -1571,10 +1630,15 @@ void IHyprRenderer::requestBackgroundResource() {
     g_pAsyncResourceGatherer->enqueue(m_backgroundResource);
 }
 
+const std::array<const char*, 2> Render::ASSET_PATHS = {
+    MYWM_ASSET_DIR,
+    MYWM_SOURCE_ASSET_DIR,
+};
+
 std::string IHyprRenderer::resolveAssetPath(const std::string& filename) {
     std::string fullPath;
     for (auto& e : ASSET_PATHS) {
-        std::string     p = std::format("{}/hypr/{}", e, filename);
+        std::string     p = std::format("{}/{}", e, filename);
         std::error_code ec;
         if (std::filesystem::exists(p, ec)) {
             fullPath = p;
@@ -2388,7 +2452,7 @@ void IHyprRenderer::renderMonitor(PHLMONITOR pMonitor, bool commit) {
 
     // if we have no tracking or full tracking, invalidate the entire monitor
     if (*PDAMAGETRACKINGMODE == DAMAGE_TRACKING_NONE || *PDAMAGETRACKINGMODE == DAMAGE_TRACKING_MONITOR || pMonitor->m_forceFullFrames > 0 || damageBlinkCleanup > 0 ||
-        ZOOM_DAMAGE_ENTIRE)
+        ZOOM_DAMAGE_ENTIRE || State::Workspace::Overview::visibleOn(pMonitor))
         damage = {0, 0, sc<int>(pMonitor->m_transformedSize.x) * 10, sc<int>(pMonitor->m_transformedSize.y) * 10};
 
     finalDamage = damage;
@@ -3638,6 +3702,8 @@ void IHyprRenderer::renderFadeouts(CRenderContext& ctx, PHLMONITOR monitor, Desk
         CTexPassElement::SRenderData data;
         data.tex                   = FB->getTexture();
         data.box                   = fadeout->renderBox();
+        if (mode == eSceneMode::WORKSPACE_SLIDE)
+            data.box.translate(workspace->m_renderOffset->value() * monitor->m_scale);
         data.a                     = fadeout->alpha();
         data.damage                = fakeDamage;
         data.blur                  = EFFECTS.textureBlur.enabled;

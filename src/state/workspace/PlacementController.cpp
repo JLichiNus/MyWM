@@ -3,6 +3,7 @@
 #include "../MonitorState.hpp"
 #include "Resolver.hpp"
 #include "State.hpp"
+#include "Grid.hpp"
 
 #include "../../config/shared/workspace/WorkspaceRuleManager.hpp"
 #include "../../debug/log/Logger.hpp"
@@ -153,6 +154,8 @@ void CPlacementController::ensureWorkspacesOnAssignedMonitors(const FMoveWorkspa
 }
 
 void CPlacementController::swapActiveWorkspaces(PHLMONITOR pMonitorA, PHLMONITOR pMonitorB) const {
+    Grid::cancel(pMonitorA);
+    Grid::cancel(pMonitorB);
     const auto PWORKSPACEA = pMonitorA->m_activeWorkspace;
     const auto PWORKSPACEB = pMonitorB->m_activeWorkspace;
 
@@ -252,6 +255,8 @@ void CPlacementController::moveWorkspaceToMonitor(PHLWORKSPACE pWorkspace, PHLMO
     LOG(Log::DEBUG, "moveWorkspaceToMonitor: Moving {} to monitor {}", pWorkspace->addressableName(), pMonitor->m_id);
 
     const auto POLDMON = pWorkspace->m_monitor.lock();
+    Grid::cancel(POLDMON);
+    Grid::cancel(pMonitor);
 
     if (pWorkspace->type() == ::Workspace::eWorkspaceType::SPECIAL && POLDMON && POLDMON->m_activeSpecialWorkspace == pWorkspace) {
         pMonitor->setSpecialWorkspace(pWorkspace);

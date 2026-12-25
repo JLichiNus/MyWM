@@ -18,6 +18,7 @@
 #include "../protocols/InputCapture.hpp"
 #include "../protocols/ShortcutsInhibit.hpp"
 #include "../protocols/core/DataDevice.hpp"
+#include "../state/workspace/Overview.hpp"
 
 #include <hyprutils/utils/ScopeGuard.hpp>
 
@@ -220,10 +221,12 @@ bool CKeybindManager::onKeyEvent(std::any event, SP<IKeyboard> keyboard) {
     Config::Actions::state()->m_lastCode      = KEYCODE;
     Config::Actions::state()->m_lastMouseCode = 0;
 
-    const bool DRAG_WAS_ACTIVE = g_layoutManager->endDragTarget();
+    const auto  KEY_AS_MOD = modifierFromXkb(KEYSYM);
+    const auto& DRAG       = g_layoutManager->dragController();
+    // Shift changes the axis of a wheel bind while moving a window.
+    const bool KEEP_DRAG       = KEY_AS_MOD == HL_MODIFIER_SHIFT && DRAG->mode() == MBIND_MOVE && DRAG->target();
+    const bool DRAG_WAS_ACTIVE = !KEEP_DRAG && g_layoutManager->endDragTarget();
     cancelTimedBinds();
-
-    const auto KEY_AS_MOD = modifierFromXkb(KEYSYM);
 
     const auto KEY = SResolvedKey{
         .sym      = KEYSYM,
@@ -248,7 +251,11 @@ bool CKeybindManager::onKeyEvent(std::any event, SP<IKeyboard> keyboard) {
         }
 
         auto* pressedInput = m_inputState.find(KEY, keyboard);
-        auto  result       = processEvent(
+        if (KEYSYM == XKB_KEY_Escape && !PROTO::inputCapture->isCaptured() && State::Workspace::Overview::cancel()) {
+            m_inputState.setForwarded(KEY, keyboard, false);
+            return false;
+        }
+        auto result = processEvent(
             {
                 .heldKeys         = m_inputState.heldKeys(),
                 .trigger          = KEY,

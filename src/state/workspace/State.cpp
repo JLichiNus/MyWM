@@ -1,4 +1,5 @@
 #include "State.hpp"
+#include "Grid.hpp"
 
 #include "LifecyclePolicyAdapter.hpp"
 #include "../../config/shared/workspace/WorkspaceRuleManager.hpp"
@@ -62,6 +63,7 @@ bool CState::add(PHLWORKSPACE workspace) {
 }
 
 void CState::clear() {
+    Grid::clear();
     const auto WORKSPACES = workspacesCopy();
     for (const auto& workspace : WORKSPACES) {
         const auto REGULAR = dynamicPointerCast<::Workspace::CRegularWorkspace>(workspace);

@@ -11,6 +11,10 @@ using namespace Config::Supplementary::Jeremy;
 
 static bool needsPathRecheck = false;
 
+static std::filesystem::path configPathIn(const std::filesystem::path& base) {
+    return base / "mywm" / "mywm.lua";
+}
+
 //
 void Jeremy::flushCachedCfgPath() {
     needsPathRecheck = true;
@@ -29,18 +33,33 @@ std::expected<SConfigStateReply, std::string> Jeremy::getMainConfigPath() {
         if (!g_pCompositor->m_explicitConfigPath.empty())
             return SConfigStateReply{.path = g_pCompositor->m_explicitConfigPath, .type = CONFIG_TYPE_EXPLICIT};
 
-        if (const auto CFG_ENV = getenv("HYPRLAND_CONFIG"); CFG_ENV)
+        if (const auto CFG_ENV = getenv("MYWM_CONFIG"); CFG_ENV)
             return SConfigStateReply{.path = CFG_ENV, .type = CONFIG_TYPE_EXPLICIT};
 
-        const auto LUA_PATHS = Hyprutils::Path::findConfig(ISDEBUG ? "hyprlandd" : "hyprland", "lua");
+        std::filesystem::path userPath;
+        if (const auto XDG_CONFIG_HOME = Hyprutils::Path::getXdgConfigHome(); XDG_CONFIG_HOME)
+            userPath = configPathIn(*XDG_CONFIG_HOME);
+        else if (const auto HOME = Hyprutils::Path::getHome(); HOME)
+            userPath = configPathIn(*HOME);
 
-        if (LUA_PATHS.first.has_value())
-            return SConfigStateReply{.path = LUA_PATHS.first.value(), .type = CONFIG_TYPE_REGULAR};
-        else if (LUA_PATHS.second.has_value()) {
-            auto CONFIGPATH = Hyprutils::Path::fullConfigPath(LUA_PATHS.second.value(), ISDEBUG ? "hyprlandd" : "hyprland", "lua");
-            return SConfigStateReply{.path = CONFIGPATH, .type = CONFIG_TYPE_REGULAR};
-        } else
-            return std::unexpected("Neither HOME nor XDG_CONFIG_HOME are set in the environment. Could not find config in XDG_CONFIG_DIRS or /etc/xdg.");
+        if (!userPath.empty() && std::filesystem::exists(userPath))
+            return SConfigStateReply{.path = userPath.string(), .type = CONFIG_TYPE_REGULAR};
+
+        if (const auto CONFIG_DIRS = Hyprutils::Path::getXdgConfigDirs(); CONFIG_DIRS) {
+            for (const auto& dir : *CONFIG_DIRS) {
+                const auto PATH = configPathIn(dir);
+                if (std::filesystem::path{dir}.is_absolute() && std::filesystem::exists(PATH))
+                    return SConfigStateReply{.path = PATH.string(), .type = CONFIG_TYPE_REGULAR};
+            }
+        }
+
+        if (const auto PATH = configPathIn("/etc/xdg"); std::filesystem::exists(PATH))
+            return SConfigStateReply{.path = PATH.string(), .type = CONFIG_TYPE_REGULAR};
+
+        if (!userPath.empty())
+            return SConfigStateReply{.path = userPath.string(), .type = CONFIG_TYPE_REGULAR};
+
+        return std::unexpected("Neither HOME nor XDG_CONFIG_HOME are set in the environment. Could not find MyWM config in XDG_CONFIG_DIRS or /etc/xdg.");
     };
     static auto CONFIG_PATH = getCfgPath();
 

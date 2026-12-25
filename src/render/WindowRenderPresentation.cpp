@@ -9,11 +9,12 @@ Render::SWindowRenderPresentation Render::resolveWindowPresentation(const SWindo
     if (mode != eSceneMode::MONITOR) {
         const auto FADE = state.fade * state.fullscreen * state.layout;
         return {
-            .floatingOffset = state.floatingOffsetFromWorkspace ? Hyprutils::Math::Vector2D{} : state.floatingOffset,
-            .alpha          = state.active,
-            .fadeAlpha      = FADE,
-            .alphaVisible   = state.fade * state.active * state.fullscreen * state.layout != 0.F || state.alphaAnimating,
-            .workspaceScene = true,
+            .workspaceOffset = mode == eSceneMode::WORKSPACE_SLIDE ? state.workspaceOffset : Hyprutils::Math::Vector2D{},
+            .floatingOffset  = state.floatingOffsetFromWorkspace ? Hyprutils::Math::Vector2D{} : state.floatingOffset,
+            .alpha           = state.active,
+            .fadeAlpha       = FADE,
+            .alphaVisible    = state.fade * state.active * state.fullscreen * state.layout != 0.F || state.alphaAnimating,
+            .workspaceScene  = true,
         };
     }
 

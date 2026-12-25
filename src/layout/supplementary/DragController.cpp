@@ -84,6 +84,27 @@ bool CDragStateController::exclusiveDeviceGrab() const {
     return m_exclusiveDeviceGrab && !m_target.expired();
 }
 
+bool CDragStateController::prepareGridMove(const PHLMONITOR& monitor) {
+    const auto TARGET = target();
+    if (m_dragMode != MBIND_MOVE || !TARGET || !validMapped(TARGET->window()) || !TARGET->workspace() || TARGET->workspace()->m_monitor != monitor)
+        return false;
+
+    if (!m_dragThresholdReached) {
+        m_dragThresholdReached = true;
+        if (updateDragWindow())
+            return false;
+    }
+
+    TARGET->warpPositionSize();
+    m_gridDragging = true;
+    return true;
+}
+
+PHLWINDOW CDragStateController::gridDraggedWindow() const {
+    const auto TARGET = m_gridDragging ? target() : nullptr;
+    return TARGET ? TARGET->window() : nullptr;
+}
+
 bool CDragStateController::updateDragWindow() {
     const auto  DRAGGINGTARGET = m_target.lock();
     const bool  WAS_FULLSCREEN = DRAGGINGTARGET->window() ? Fullscreen::controller()->isFullscreen(DRAGGINGTARGET->window()) : false;
@@ -160,6 +181,7 @@ void CDragStateController::dragBegin(SP<ITarget> target, eMouseBindMode mode, st
     m_target              = target;
     m_dragMode            = mode;
     m_draggingTiled       = false;
+    m_gridDragging        = false;
     m_forcedGrabbedCorner = forcedEdge;
     m_exclusiveDeviceGrab = exclusiveDeviceGrab;
     m_grabbedCorner       = CORNER_NONE;
@@ -251,6 +273,9 @@ void CDragStateController::dragBegin(SP<ITarget> target, eMouseBindMode mode, st
 }
 bool CDragStateController::dragEnd() {
     auto draggingTarget = m_target.lock();
+    if (m_gridDragging && draggingTarget && validMapped(draggingTarget->window()))
+        draggingTarget->damageEntire();
+    m_gridDragging = false;
 
     if (!draggingTarget)
         return false;

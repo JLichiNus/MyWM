@@ -67,17 +67,17 @@ static std::expected<void, std::string> doWallpaper(const std::string_view& RHS)
     if (!RTDIR || RTDIR[0] == '\0')
         return std::unexpected("can't send: no XDG_RUNTIME_DIR");
 
-    const auto HIS = getenv("HYPRLAND_INSTANCE_SIGNATURE");
+    const auto HIS = getenv("MYWM_INSTANCE_SIGNATURE");
 
     if (!HIS || HIS[0] == '\0')
-        return std::unexpected("can't send: no HYPRLAND_INSTANCE_SIGNATURE (not running under hyprland)");
+        return std::unexpected("can't send: no MYWM_INSTANCE_SIGNATURE (not running under MyWM)");
 
     const auto PATH = getFullPath(PATH_RAW);
 
     if (!PATH)
         return std::unexpected(std::format("bad path: {}", PATH_RAW));
 
-    auto socketPath = std::format("{}/hypr/{}/{}", RTDIR, HIS, SOCKET_NAME);
+    auto socketPath = std::format("{}/mywm/{}/{}", RTDIR, HIS, SOCKET_NAME);
 
     auto socket = Hyprwire::IClientSocket::open(socketPath);
 
@@ -142,12 +142,12 @@ static std::expected<void, std::string> doListActive() {
     if (!RTDIR || RTDIR[0] == '\0')
         return std::unexpected("can't send: no XDG_RUNTIME_DIR");
 
-    const auto HIS = getenv("HYPRLAND_INSTANCE_SIGNATURE");
+    const auto HIS = getenv("MYWM_INSTANCE_SIGNATURE");
 
     if (!HIS || HIS[0] == '\0')
-        return std::unexpected("can't send: no HYPRLAND_INSTANCE_SIGNATURE (not running under hyprland)");
+        return std::unexpected("can't send: no MYWM_INSTANCE_SIGNATURE (not running under MyWM)");
 
-    auto socketPath = std::format("{}/hypr/{}/{}", RTDIR, HIS, SOCKET_NAME);
+    auto socketPath = std::format("{}/mywm/{}/{}", RTDIR, HIS, SOCKET_NAME);
 
     auto socket = Hyprwire::IClientSocket::open(socketPath);
 

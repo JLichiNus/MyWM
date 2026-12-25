@@ -3,6 +3,7 @@
 #include "../../Compositor.hpp"
 #include "../../state/WorkspaceState.hpp"
 #include "../../state/workspace/Resolver.hpp"
+#include "../../state/workspace/Grid.hpp"
 #include "../../desktop/state/FocusState.hpp"
 #include "../../render/Renderer.hpp"
 #include "InputManager.hpp"
@@ -179,6 +180,7 @@ bool CUnifiedWorkspaceSwipeGesture::begin(PHLMONITOR monitor) {
     if (!MONITOR || !MONITOR->m_enabled || !MONITOR->m_activeWorkspace)
         return false;
 
+    State::Workspace::Grid::cancel(MONITOR);
     const auto PWORKSPACE = MONITOR->m_activeWorkspace;
 
     LOG(Log::DEBUG, "CUnifiedWorkspaceSwipeGesture::begin: Starting a swipe from {}", PWORKSPACE->displayName());

@@ -28,6 +28,7 @@
 #include "../../protocols/core/DataDevice.hpp"
 #include "../../protocols/core/Compositor.hpp"
 #include "../../protocols/InputCapture.hpp"
+#include "../../state/workspace/Overview.hpp"
 #include "../../hotkeys/Manager.hpp"
 
 #include "../../devices/Mouse.hpp"
@@ -314,6 +315,9 @@ void CInputManager::mouseMoveUnified(uint32_t time, bool refocus, bool mouse, st
     if (CURSOR_MONITOR && !CURSOR_MONITOR->m_solitaryClient.lock() && g_pHyprRenderer->shouldRenderCursor() && Pointer::mgr()->softwareLockedFor(CURSOR_MONITOR_REF) &&
         !SKIP_CURSOR_FRAME_SCHEDULE)
         CURSOR_MONITOR->scheduleFrame(Aquamarine::IOutput::AQ_SCHEDULE_CURSOR_MOVE);
+
+    if (State::Workspace::Overview::pointerMotion())
+        return;
 
     if (!pointerOnly && m_pointerConstraints.apply(time, mouseCoords))
         return;
@@ -723,6 +727,11 @@ void CInputManager::onMouseButton(IPointer::SButtonEvent e, SP<IPointer> mouse) 
     if (info.cancelled)
         return;
 
+    if (!PROTO::inputCapture->isCaptured() &&
+        State::Workspace::Overview::pointerButton(e.button, e.state == WL_POINTER_BUTTON_STATE_PRESSED, sc<bool>(getModsFromAllKBs() & Input::HL_MODIFIER_META),
+                                                  getMouseCoordsInternal()))
+        return;
+
     if (e.mouse)
         recheckMouseWarpOnMouseInput();
 
@@ -1002,7 +1011,7 @@ void CInputManager::onMouseWheel(IPointer::SAxisEvent e, SP<IPointer> pointer) {
     const bool BIND_PASSES = Keybinds::mgr()->onAxisEvent(e, pointer);
     bool       passEvent   = !PROTO::inputCapture->isCaptured() && BIND_PASSES;
 
-    if (!passEvent)
+    if (!passEvent || State::Workspace::Overview::active())
         return;
 
     if (!m_lastFocusOnLS) {
@@ -1725,7 +1734,7 @@ void CInputManager::onKeyboardKey(const IKeyboard::SKeyEvent& event, SP<IKeyboar
     if (g_pSeatManager->m_keyboardEventHandlers.dispatch(event, pKeyboard, passEvent))
         return;
 
-    if (!passEvent)
+    if (!passEvent || (event.state == WL_KEYBOARD_KEY_STATE_PRESSED && State::Workspace::Overview::active()))
         return;
 
     auto state   = event.state;

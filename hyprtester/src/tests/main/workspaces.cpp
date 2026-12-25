@@ -1589,3 +1589,44 @@ TEST_CASE(workspaceLastFocusedWindowRetention) {
     OK(getFromSocket("/dispatch hl.dsp.focus({ workspace = 'special:retention_a' })"));
     EXPECT_CONTAINS(getFromSocket("/activewindow"), "class: F_1");
 }
+TEST_CASE(workspaceGridNavigation) {
+    const CScopeGuard restoreConfig = {[] { getFromSocket("/reload"); }};
+    OK(getFromSocket("/eval hl.config({ animations = { enabled = true } }); hl.animation({ leaf = 'workspacesGrid', enabled = true, speed = 5, bezier = 'linear' })"));
+    OK(getFromSocket("/dispatch hl.dsp.focus({ workspace = '1' })"));
+    SPAWN_KITTY("kitty_grid_origin");
+
+    const auto cell        = [] { return getFromSocket("/repl (function() local w = hl.get_active_workspace(); return w.grid_x .. ',' .. w.grid_y end)()"); };
+    const auto waitForCell = [&cell](std::string_view expected) {
+        for (int i = 0; i < 100; ++i) {
+            if (cell().starts_with(expected))
+                return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(25));
+        }
+        return false;
+    };
+
+    ASSERT(waitForCell("0,0"), true);
+    OK(getFromSocket("/dispatch hl.dsp.workspace.grid_move('right')"));
+    ASSERT(waitForCell("1,0"), true);
+    EXPECT_CONTAINS(getFromSocket("/activeworkspace"), "workspace 2");
+
+    // Commands during the slide must neither interrupt it nor start a later slide.
+    OK(getFromSocket("/dispatch hl.dsp.workspace.grid_move('right')"));
+    OK(getFromSocket("/dispatch hl.dsp.workspace.grid_move('down')"));
+    OK(getFromSocket("/dispatch hl.dsp.workspace.grid_move('left')"));
+    OK(getFromSocket("/dispatch hl.dsp.workspace.grid_move('up')"));
+    ASSERT_STARTS_WITH(cell(), "1,0");
+    std::this_thread::sleep_for(std::chrono::milliseconds(800));
+    ASSERT_STARTS_WITH(cell(), "1,0");
+
+    OK(getFromSocket("/dispatch hl.dsp.workspace.grid_move('down')"));
+    ASSERT(waitForCell("1,1"), true);
+    std::this_thread::sleep_for(std::chrono::milliseconds(800));
+    OK(getFromSocket("/dispatch hl.dsp.workspace.grid_move('left')"));
+    ASSERT(waitForCell("0,1"), true);
+    EXPECT_CONTAINS(getFromSocket("/activeworkspace"), "windows: 0");
+    std::this_thread::sleep_for(std::chrono::milliseconds(800));
+    OK(getFromSocket("/dispatch hl.dsp.workspace.grid_move('up')"));
+    ASSERT(waitForCell("0,0"), true);
+    EXPECT_CONTAINS(getFromSocket("/activewindow"), "kitty_grid_origin");
+}

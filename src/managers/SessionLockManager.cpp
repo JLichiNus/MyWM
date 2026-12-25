@@ -3,6 +3,7 @@
 #include "../config/ConfigValue.hpp"
 #include "../protocols/FractionalScale.hpp"
 #include "../protocols/SessionLock.hpp"
+#include "../state/workspace/Overview.hpp"
 #include "../render/Renderer.hpp"
 #include "../desktop/state/FocusState.hpp"
 #include "../desktop/view/SessionLock.hpp"
@@ -95,6 +96,7 @@ void CSessionLockManager::onNewSessionLock(SP<CSessionLock> pLock) {
             g_pHyprRenderer->damageMonitor(m);
     });
 
+    State::Workspace::Overview::dismiss();
     m_events.lock.emit();
 
     Desktop::focusState()->rawSurfaceFocus(nullptr);
@@ -238,6 +240,7 @@ void CSessionLockManager::forceUnlock() {
 
 void CSessionLockManager::forceLock() {
     PROTO::sessionLock->forceLock();
+    State::Workspace::Overview::dismiss();
     m_events.lock.emit();
 }
 

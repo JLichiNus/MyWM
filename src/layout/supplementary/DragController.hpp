@@ -29,6 +29,8 @@ namespace Layout::Supplementary {
         void           resetDragThresholdReached();
         bool           draggingTiled() const;
         bool           exclusiveDeviceGrab() const;
+        bool           prepareGridMove(const PHLMONITOR& monitor);
+        PHLWINDOW      gridDraggedWindow() const;
 
         /*
             Called to try to pick up window for dragging.
@@ -52,6 +54,7 @@ namespace Layout::Supplementary {
         bool                               m_dragThresholdReached = false;
         bool                               m_draggingTiled        = false;
         bool                               m_exclusiveDeviceGrab  = false;
+        bool                               m_gridDragging         = false;
 
         int                                m_mouseMoveEventCount = 0;
         Vector2D                           m_dragHotspot;

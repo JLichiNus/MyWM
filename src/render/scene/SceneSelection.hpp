@@ -12,6 +12,8 @@ namespace Render {
         MONITOR,
         WORKSPACE_WINDOWS,
         WORKSPACE_WITH_SHELL,
+        WORKSPACE_SLIDE,
+        WORKSPACE_OVERVIEW,
     };
 
     struct SSceneWindowState {

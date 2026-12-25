@@ -54,6 +54,7 @@ void CAnimationTreeController::reset() {
     // workspaces
     m_animationTree.createNode("workspacesIn", "workspaces");
     m_animationTree.createNode("workspacesOut", "workspaces");
+    m_animationTree.createNode("workspacesGrid", "workspaces");
     m_animationTree.createNode("specialWorkspace", "workspaces");
     m_animationTree.createNode("specialWorkspaceIn", "specialWorkspace");
     m_animationTree.createNode("specialWorkspaceOut", "specialWorkspace");
@@ -61,6 +62,7 @@ void CAnimationTreeController::reset() {
     // init the root nodes
     m_animationTree.setConfigForNode("global", 1, 8.f, "default");
     m_animationTree.setConfigForNode("__internal_fadeCTM", 1, 5.f, "linear");
+    m_animationTree.setConfigForNode("workspacesGrid", 1, 2.f, "easeOutCubic");
     m_animationTree.setConfigForNode("borderangle", 0, 1, "default");
     m_animationTree.setConfigForNode("shadowangle", 0, 1, "default");
     m_animationTree.setConfigForNode("glowangle", 0, 1, "default");

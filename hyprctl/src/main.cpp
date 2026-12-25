@@ -88,9 +88,9 @@ std::string getRuntimeDir() {
     const auto XDG = getenv("XDG_RUNTIME_DIR");
 
     if (!XDG)
-        return std::format("/run/user/{}/hypr", getUID());
+        return std::format("/run/user/{}/mywm", getUID());
 
-    return std::format("{}/hypr", XDG);
+    return std::format("{}/mywm", XDG);
 }
 
 static std::optional<uint64_t> toUInt64(const std::string_view str) {
@@ -105,7 +105,7 @@ static std::optional<SInstanceData> parseInstance(const std::filesystem::directo
     if (!entry.is_directory())
         return std::nullopt;
 
-    const auto    lockPath = entry.path() / "hyprland.lock";
+    const auto    lockPath = entry.path() / "mywm.lock";
     std::ifstream ifs(lockPath);
     if (!ifs.is_open())
         return std::nullopt;
@@ -224,7 +224,7 @@ int request(std::string_view arg, int minArgs = 0, bool needRoll = false, bool i
     }
 
     if (instanceSignature.empty()) {
-        log("HYPRLAND_INSTANCE_SIGNATURE was not set! (Is Hyprland running?) (3)");
+        log("MYWM_INSTANCE_SIGNATURE was not set! (Is MyWM running?) (3)");
         return 3;
     }
 
@@ -261,7 +261,7 @@ int request(std::string_view arg, int minArgs = 0, bool needRoll = false, bool i
             if (errno == EINTR)
                 continue;
             if (errno == EWOULDBLOCK)
-                log("Hyprland IPC didn't respond in time\n");
+                log("MyWM IPC didn't respond in time\n");
             log("Couldn't read (6)");
             return 6;
         }
@@ -297,7 +297,7 @@ int requestIPC(std::string_view filename, std::string_view arg) {
     }
 
     if (instanceSignature.empty()) {
-        log("HYPRLAND_INSTANCE_SIGNATURE was not set! (Is Hyprland running?)");
+        log("MYWM_INSTANCE_SIGNATURE was not set! (Is MyWM running?)");
         return 2;
     }
 
@@ -379,7 +379,8 @@ void instancesRequest(bool json) {
                                   el.id, el.time, el.pid, el.wlSocket);
         }
 
-        result.pop_back();
+        if (!inst.empty())
+            result.pop_back();
         result += "\n]";
     }
 
@@ -517,10 +518,10 @@ int main(int argc, char** argv) {
 
         instanceSignature = INSTANCES[INSTANCENO].id;
     } else {
-        const auto ISIG = getenv("HYPRLAND_INSTANCE_SIGNATURE");
+        const auto ISIG = getenv("MYWM_INSTANCE_SIGNATURE");
 
         if (!ISIG) {
-            log("HYPRLAND_INSTANCE_SIGNATURE not set! (is hyprland running?)\n");
+            log("MYWM_INSTANCE_SIGNATURE not set! (is MyWM running?)\n");
             return 1;
         }
 

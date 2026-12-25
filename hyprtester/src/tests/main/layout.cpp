@@ -116,7 +116,7 @@ TEST_CASE(layoutRefreshDuringMonitorTeardown) {
 
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
 
-    ASSERT_CONTAINS(getFromSocket("/version"), "Hyprland");
+    ASSERT_CONTAINS(getFromSocket("/version"), "MyWM");
     EXPECT_CONTAINS(getFromSocket("/monitors all"), TEST_OUTPUT);
 }
 

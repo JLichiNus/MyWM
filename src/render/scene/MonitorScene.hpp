@@ -11,6 +11,7 @@ namespace Render {
         void draw(CRenderContext& ctx, const Time::steady_tp& now) override;
 
       private:
+        void          drawOverview(CRenderContext& ctx, const PHLMONITOR& monitor, const Time::steady_tp& now);
         PHLMONITORREF m_monitor;
     };
 }

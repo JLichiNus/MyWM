@@ -32,7 +32,7 @@ static constexpr auto CONFIGURED_DESCRIPTION_VALUES = R"(
 
 static std::string    getCommandStdOut(std::string command) {
     CProcess process("bash", {"-c", command});
-    process.addEnv("HYPRLAND_INSTANCE_SIGNATURE", HIS);
+    process.addEnv("MYWM_INSTANCE_SIGNATURE", HIS);
     process.runSync();
 
     const std::string& stdOut = process.stdOut();
@@ -42,15 +42,15 @@ static std::string    getCommandStdOut(std::string command) {
 }
 
 static bool descriptionsMatch(const std::string& filter) {
-    CProcess jqProc("bash", {"-c", std::format("hyprctl descriptions | jq -e '{}'", filter)});
-    jqProc.addEnv("HYPRLAND_INSTANCE_SIGNATURE", HIS);
+    CProcess jqProc("bash", {"-c", std::format("mywmctl descriptions | jq -e '{}'", filter)});
+    jqProc.addEnv("MYWM_INSTANCE_SIGNATURE", HIS);
     jqProc.runSync();
     return jqProc.exitCode() == 0;
 }
 
 static bool hyprctlJsonMatches(const std::string& command, const std::string& filter) {
-    CProcess jqProc("bash", {"-c", std::format("hyprctl -j {} | jq -e '{}'", command, filter)});
-    jqProc.addEnv("HYPRLAND_INSTANCE_SIGNATURE", HIS);
+    CProcess jqProc("bash", {"-c", std::format("mywmctl -j {} | jq -e '{}'", command, filter)});
+    jqProc.addEnv("MYWM_INSTANCE_SIGNATURE", HIS);
     jqProc.runSync();
     return jqProc.exitCode() == 0;
 }
@@ -77,116 +77,116 @@ TEST_CASE(hyprctlGetprop) {
     SPAWN_KITTY("kitty");
 
     // animation
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty animation"), "(unset)");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty animation -j"), R"({"animation": ""})");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty animation"), "(unset)");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty animation -j"), R"({"animation": ""})");
     setWindowProp("class:kitty", "animation", "teststyle");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty animation"), "teststyle");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty animation -j"), R"({"animation": "teststyle"})");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty animation"), "teststyle");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty animation -j"), R"({"animation": "teststyle"})");
 
     // max_size
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty max_size"), "inf inf");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty max_size -j"), R"({"max_size": [null,null]})");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty max_size"), "inf inf");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty max_size -j"), R"({"max_size": [null,null]})");
     setWindowProp("class:kitty", "max_size", "200 150");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty max_size"), "200 150");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty max_size -j"), R"({"max_size": [200,150]})");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty max_size"), "200 150");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty max_size -j"), R"({"max_size": [200,150]})");
 
     // min_size
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty min_size"), "20 20");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty min_size -j"), R"({"min_size": [20,20]})");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty min_size"), "20 20");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty min_size -j"), R"({"min_size": [20,20]})");
     setWindowProp("class:kitty", "min_size", "100 50");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty min_size"), "100 50");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty min_size -j"), R"({"min_size": [100,50]})");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty min_size"), "100 50");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty min_size -j"), R"({"min_size": [100,50]})");
 
     // expr-based min/max _size
     getFromSocket("/dispatch hl.dsp.window.float({ action = 'set', window = 'class:kitty' })"); // need to set floating for tests below
     setWindowProp("class:kitty", "max_size", "90+10 25*2");                                     // set max to the same as min above, forcing window to 100*50
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty max_size"), "100 50");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty max_size -j"), R"({"max_size": [100,50]})");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty max_size"), "100 50");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty max_size -j"), R"({"max_size": [100,50]})");
     setWindowProp("class:kitty", "min_size", "window_w*0.5 window_h-10");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty min_size"), "50 40");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty min_size -j"), R"({"min_size": [50,40]})");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty min_size"), "50 40");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty min_size -j"), R"({"min_size": [50,40]})");
     getFromSocket("/dispatch hl.dsp.window.float({ action = 'unset', window = 'class:kitty' })"); // go back to tiled for consistency
 
     // opacity
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty opacity"), "1");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty opacity -j"), R"({"opacity": 1})");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty opacity"), "1");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty opacity -j"), R"({"opacity": 1})");
     setWindowProp("class:kitty", "opacity", "0.3");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty opacity"), "0.3");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty opacity -j"), R"({"opacity": 0.3})");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty opacity"), "0.3");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty opacity -j"), R"({"opacity": 0.3})");
 
     // opacity_inactive
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty opacity_inactive"), "1");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty opacity_inactive -j"), R"({"opacity_inactive": 1})");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty opacity_inactive"), "1");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty opacity_inactive -j"), R"({"opacity_inactive": 1})");
     setWindowProp("class:kitty", "opacity_inactive", "0.5");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty opacity_inactive"), "0.5");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty opacity_inactive -j"), R"({"opacity_inactive": 0.5})");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty opacity_inactive"), "0.5");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty opacity_inactive -j"), R"({"opacity_inactive": 0.5})");
 
     // opacity_fullscreen
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty opacity_fullscreen"), "1");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty opacity_fullscreen -j"), R"({"opacity_fullscreen": 1})");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty opacity_fullscreen"), "1");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty opacity_fullscreen -j"), R"({"opacity_fullscreen": 1})");
     setWindowProp("class:kitty", "opacity_fullscreen", "0.75");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty opacity_fullscreen"), "0.75");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty opacity_fullscreen -j"), R"({"opacity_fullscreen": 0.75})");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty opacity_fullscreen"), "0.75");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty opacity_fullscreen -j"), R"({"opacity_fullscreen": 0.75})");
 
     // opacity_override
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty opacity_override"), "false");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty opacity_override -j"), R"({"opacity_override": false})");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty opacity_override"), "false");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty opacity_override -j"), R"({"opacity_override": false})");
     setWindowProp("class:kitty", "opacity_override", "true");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty opacity_override"), "true");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty opacity_override -j"), R"({"opacity_override": true})");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty opacity_override"), "true");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty opacity_override -j"), R"({"opacity_override": true})");
 
     // opacity_inactive_override
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty opacity_inactive_override"), "false");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty opacity_inactive_override -j"), R"({"opacity_inactive_override": false})");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty opacity_inactive_override"), "false");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty opacity_inactive_override -j"), R"({"opacity_inactive_override": false})");
     setWindowProp("class:kitty", "opacity_inactive_override", "true");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty opacity_inactive_override"), "true");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty opacity_inactive_override -j"), R"({"opacity_inactive_override": true})");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty opacity_inactive_override"), "true");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty opacity_inactive_override -j"), R"({"opacity_inactive_override": true})");
 
     // opacity_fullscreen_override
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty opacity_fullscreen_override"), "false");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty opacity_fullscreen_override -j"), R"({"opacity_fullscreen_override": false})");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty opacity_fullscreen_override"), "false");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty opacity_fullscreen_override -j"), R"({"opacity_fullscreen_override": false})");
     setWindowProp("class:kitty", "opacity_fullscreen_override", "true");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty opacity_fullscreen_override"), "true");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty opacity_fullscreen_override -j"), R"({"opacity_fullscreen_override": true})");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty opacity_fullscreen_override"), "true");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty opacity_fullscreen_override -j"), R"({"opacity_fullscreen_override": true})");
 
     // active_border_color
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty active_border_color"), "ee33ccff ee00ff99 45deg");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty active_border_color -j"), R"({"active_border_color": "ee33ccff ee00ff99 45deg"})");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty active_border_color"), "ee33ccff ee00ff99 45deg");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty active_border_color -j"), R"({"active_border_color": "ee33ccff ee00ff99 45deg"})");
     setWindowProp("class:kitty", "active_border_color", "rgb(abcdef)");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty active_border_color"), "ffabcdef 0deg");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty active_border_color -j"), R"({"active_border_color": "ffabcdef 0deg"})");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty active_border_color"), "ffabcdef 0deg");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty active_border_color -j"), R"({"active_border_color": "ffabcdef 0deg"})");
 
     // bool window properties
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty allows_input"), "false");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty allows_input -j"), R"({"allows_input": false})");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty allows_input"), "false");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty allows_input -j"), R"({"allows_input": false})");
     setWindowProp("class:kitty", "allows_input", "true");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty allows_input"), "true");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty allows_input -j"), R"({"allows_input": true})");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty allows_input"), "true");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty allows_input -j"), R"({"allows_input": true})");
 
     // int window properties
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty rounding"), "10");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty rounding -j"), R"({"rounding": 10})");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty rounding"), "10");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty rounding -j"), R"({"rounding": 10})");
     setWindowProp("class:kitty", "rounding", "4");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty rounding"), "4");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty rounding -j"), R"({"rounding": 4})");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty rounding"), "4");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty rounding -j"), R"({"rounding": 4})");
 
     // float window properties
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty rounding_power"), "2");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty rounding_power -j"), R"({"rounding_power": 2})");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty rounding_power"), "2");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty rounding_power -j"), R"({"rounding_power": 2})");
     setWindowProp("class:kitty", "rounding_power", "1.25");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty rounding_power"), "1.25");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty rounding_power -j"), R"({"rounding_power": 1.25})");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty rounding_power"), "1.25");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty rounding_power -j"), R"({"rounding_power": 1.25})");
 
     // errors
-    EXPECT(getCommandStdOut("hyprctl getprop"), "not enough args");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty"), "not enough args");
-    EXPECT(getCommandStdOut("hyprctl getprop class:nonexistantclass animation"), "window not found");
-    EXPECT(getCommandStdOut("hyprctl getprop class:kitty nonexistantprop"), "prop not found");
+    EXPECT(getCommandStdOut("mywmctl getprop"), "not enough args");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty"), "not enough args");
+    EXPECT(getCommandStdOut("mywmctl getprop class:nonexistantclass animation"), "window not found");
+    EXPECT(getCommandStdOut("mywmctl getprop class:kitty nonexistantprop"), "prop not found");
 }
 
 TEST_CASE(hyprctlSubmap) {
-    EXPECT(getCommandStdOut("hyprctl submap"), "default\n");
-    EXPECT(getCommandStdOut("hyprctl submap -j | jq -r \".\""), "default");
+    EXPECT(getCommandStdOut("mywmctl submap"), "default\n");
+    EXPECT(getCommandStdOut("mywmctl submap -j | jq -r \".\""), "default");
 }
 
 TEST_CASE(hyprctlJsonErrors) {
@@ -218,28 +218,28 @@ TEST_CASE(hyprctlDescriptionsCurrentValues) {
 }
 
 TEST_CASE(hyprctlBindsJson) {
-    EXPECT(getFromSocket("/eval hl.bind('SUPER + F12', hl.dsp.exec_cmd('true'), { description = 'hyprctl binds JSON regression', locked = true, repeating = true, "
+    EXPECT(getFromSocket("/eval hl.bind('SUPER + F12', hl.dsp.exec_cmd('true'), { description = 'mywmctl binds JSON regression', locked = true, repeating = true, "
                          "allow_input_capture = false })"),
            "ok");
 
-    CProcess jqProc("bash", {"-c", R"(hyprctl -j binds | jq -e '
+    CProcess jqProc("bash", {"-c", R"(mywmctl -j binds | jq -e '
         type == "array" and
         ([.[] | select(.key == "F12")] | length == 1) and
         any(.[];
             .key == "F12" and
             .has_description == true and
             (.description | type) == "string" and
-            .description == "hyprctl binds JSON regression" and
+            .description == "mywmctl binds JSON regression" and
             (.allow_input_capture | type) == "boolean" and
             .allow_input_capture == false
         )
     ')"});
-    jqProc.addEnv("HYPRLAND_INSTANCE_SIGNATURE", HIS);
+    jqProc.addEnv("MYWM_INSTANCE_SIGNATURE", HIS);
     jqProc.runSync();
     EXPECT(jqProc.exitCode(), 0);
 
     const auto BINDS    = getFromSocket("/binds");
-    const auto DESC_POS = BINDS.find("description: hyprctl binds JSON regression");
+    const auto DESC_POS = BINDS.find("description: mywmctl binds JSON regression");
     EXPECT(DESC_POS != std::string::npos, true);
     if (DESC_POS != std::string::npos) {
         const auto BIND_POS = BINDS.rfind("bind\n", DESC_POS);
@@ -318,8 +318,8 @@ TEST_CASE(hyprctlWorkspaceJson) {
 }
 
 TEST_CASE(hyprctlREPL) {
-    EXPECT(getCommandStdOut("hyprctl repl 'print(type(hl))'"), "table");
-    EXPECT(getCommandStdOut("hyprctl eval 'print(type(hl))'"), "ok");
+    EXPECT(getCommandStdOut("mywmctl repl 'print(type(hl))'"), "table");
+    EXPECT(getCommandStdOut("mywmctl eval 'print(type(hl))'"), "ok");
 }
 
 TEST_CASE(hyprctlBatch) {

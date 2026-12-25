@@ -1023,7 +1023,7 @@ ActionResult Actions::setGroupActive(int index, std::optional<PHLWINDOW> w) {
     return {};
 }
 
-ActionResult Actions::changeWorkspace(PHLWORKSPACE ws) {
+ActionResult Actions::changeWorkspace(PHLWORKSPACE ws, bool preserveDrag) {
     if (!ws)
         return actionError("Invalid workspace", eActionErrorLevel::WARNING, eActionErrorCode::NO_TARGET);
 
@@ -1051,8 +1051,11 @@ ActionResult Actions::changeWorkspace(PHLWORKSPACE ws) {
     Desktop::focusState()->rawMonitorFocus(PMONITORWORKSPACEOWNER);
 
     if (*PHIDESPECIALONWORKSPACECHANGE)
-        PMONITORWORKSPACEOWNER->setSpecialWorkspace(nullptr);
-    PMONITORWORKSPACEOWNER->changeWorkspace(ws, false, true);
+        PMONITORWORKSPACEOWNER->setSpecialWorkspace(nullptr, preserveDrag);
+    PMONITORWORKSPACEOWNER->changeWorkspace(ws, false, true, false, preserveDrag);
+
+    if (preserveDrag)
+        return {};
 
     if (PMONITOR != PMONITORWORKSPACEOWNER) {
         Vector2D middle  = PMONITORWORKSPACEOWNER->middle();

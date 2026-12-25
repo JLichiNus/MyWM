@@ -12,6 +12,8 @@
 #include "../../../state/MonitorState.hpp"
 #include "../../../state/WorkspaceState.hpp"
 #include "../../../state/workspace/Resolver.hpp"
+#include "../../../state/workspace/Grid.hpp"
+#include "../../../state/workspace/Overview.hpp"
 #include "../../../workspace/WorkspaceUtils.hpp"
 #include "../../../desktop/rule/windowRule/WindowRule.hpp"
 #include "../../../keybinds/Resolver.hpp"
@@ -1207,6 +1209,34 @@ static int dsp_renameWorkspace(lua_State* L) {
     return Internal::checkResult(L, CA::renameWorkspace(PWS, name));
 }
 
+static int dsp_workspaceGridMove(lua_State* L) {
+    const auto DIRECTION = sc<Math::eDirection>(lua_tointeger(L, lua_upvalueindex(1)));
+    if (!State::Workspace::Grid::move(Desktop::focusState()->monitor(), DIRECTION))
+        return Internal::dispatcherError(L, "Could not switch to the neighboring workspace", WARN, C_UNAVAIL);
+    return Internal::checkResult(L, CA::ActionResult{});
+}
+
+static int hlWorkspaceGridMove(lua_State* L) {
+    const auto DIRECTION = Internal::parseDirectionStr(luaL_checkstring(L, 1));
+    if (DIRECTION == Math::DIRECTION_DEFAULT)
+        return Internal::configError(L, "hl.dsp.workspace.grid_move expects left, right, up, or down");
+
+    lua_pushinteger(L, DIRECTION);
+    lua_pushcclosure(L, dsp_workspaceGridMove, 1);
+    return 1;
+}
+
+static int dsp_workspaceOverview(lua_State* L) {
+    if (!State::Workspace::Overview::toggle(Desktop::focusState()->monitor()))
+        return Internal::dispatcherError(L, "Could not open the workspace overview", WARN, C_UNAVAIL);
+    return Internal::checkResult(L, CA::ActionResult{});
+}
+
+static int hlWorkspaceOverview(lua_State* L) {
+    lua_pushcclosure(L, dsp_workspaceOverview, 0);
+    return 1;
+}
+
 static int dsp_workspaceChangeID(lua_State* L) {
     const auto PWS = State::Workspace::state()->query().input(lua_tostring(L, lua_upvalueindex(1))).run();
     if (!PWS)
@@ -1366,6 +1396,8 @@ void Internal::registerDispatcherBindings(lua_State* L) {
         Internal::setDispatcherFn(L, "move", hlWorkspaceMove, 1);
         Internal::setDispatcherFn(L, "swap_monitors", hlWorkspaceSwapMonitors, 1);
         Internal::setDispatcherFn(L, "toggle_special", hlWorkspaceToggleSpecial, 1);
+        Internal::setDispatcherFn(L, "grid_move", hlWorkspaceGridMove, 1);
+        Internal::setDispatcherFn(L, "overview", hlWorkspaceOverview, 0);
         lua_setfield(L, -2, "workspace");
 
         Internal::setDispatcherFn(L, "exec_cmd", hlExecCmd, 2);

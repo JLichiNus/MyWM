@@ -268,3 +268,98 @@ TEST_CASE(dragThresholdSurvivesScrollEvents) {
     Tests::killAllWindows();
     OK(getFromSocket("/reload"));
 }
+
+TEST_CASE(dragWindowBetweenGridWorkspaces) {
+    Hyprutils::Utils::CScopeGuard cleanup([] {
+        getFromSocket("/eval hl.plugin.test.click(272, 0)");
+        getFromSocket("/eval hl.plugin.test.keybind_modmask(0, 64, 50)");
+        getFromSocket("/eval hl.plugin.test.keybind_modmask(0, 0, 133)");
+        Tests::killAllWindows();
+        getFromSocket("/reload");
+    });
+
+    OK(getFromSocket(R"(/eval
+        hl.config({ animations = { enabled = false }, binds = { drag_threshold = 40, scroll_event_delay = 0 } })
+        hl.unbind('SUPER + mouse:272')
+        hl.bind('SUPER + mouse:272', hl.dsp.window.drag(), { mouse = true })
+        hl.bind('SUPER + mouse_down', hl.dsp.workspace.grid_move('right'))
+        hl.bind('SUPER + SHIFT + mouse_down', hl.dsp.workspace.grid_move('down'))
+    )"));
+    OK(getFromSocket("/dispatch hl.dsp.focus({ workspace = '1' })"));
+    SPAWN_KITTY("grid_drag_peer");
+    SPAWN_KITTY("grid_drag_carried");
+
+    const auto [X, Y] = activeWindowAt();
+    const auto [W, H] = activeWindowSize();
+    OK(getFromSocket(std::format("/dispatch hl.dsp.cursor.move({{ x = {}, y = {} }})", X + W / 2, Y + H / 2)));
+    OK(getFromSocket("/eval hl.plugin.test.keybind_modmask(1, 64, 133)"));
+    OK(getFromSocket("/eval hl.plugin.test.click(272, 1)"));
+    EXPECT_OK(getFromSocket("/eval hl.plugin.test.expect_drag_state(true, false)"));
+    OK(getFromSocket("/eval hl.plugin.test.scroll(120)"));
+    EXPECT_OK(getFromSocket("/eval hl.plugin.test.expect_drag_state(true, true)"));
+    EXPECT_CONTAINS(getFromSocket("/activeworkspace"), "workspace 2");
+
+    OK(getFromSocket("/eval hl.plugin.test.keybind_modmask(1, 65, 50)"));
+    OK(getFromSocket("/eval hl.plugin.test.scroll(120)"));
+    OK(getFromSocket("/eval hl.plugin.test.keybind_modmask(0, 64, 50)"));
+    EXPECT_OK(getFromSocket("/eval hl.plugin.test.expect_drag_state(true, true)"));
+    EXPECT_CONTAINS(getFromSocket("/activeworkspace"), "(1, 1)");
+
+    OK(getFromSocket("/eval hl.plugin.test.click(272, 0)"));
+    EXPECT_OK(getFromSocket("/eval hl.plugin.test.expect_drag_state(false, false)"));
+    EXPECT_CONTAINS(getFromSocket("/activewindow"), "class: grid_drag_carried");
+    EXPECT_CONTAINS(getFromSocket("/activewindow"), "floating: 0");
+    EXPECT_CONTAINS(getFromSocket("/activeworkspace"), "windows: 1");
+
+    OK(getFromSocket("/eval hl.plugin.test.keybind_modmask(0, 0, 133)"));
+    OK(getFromSocket("/dispatch hl.dsp.focus({ workspace = '1' })"));
+    EXPECT_CONTAINS(getFromSocket("/activeworkspace"), "windows: 1");
+    EXPECT_CONTAINS(getFromSocket("/activewindow"), "class: grid_drag_peer");
+}
+
+TEST_CASE(workspaceOverviewNavigationAndDrop) {
+    Hyprutils::Utils::CScopeGuard cleanup([] {
+        getFromSocket("/eval hl.plugin.test.click(272, 0)");
+        getFromSocket("/eval hl.plugin.test.keybind_modmask(0, 0, 133)");
+        getFromSocket("/eval hl.plugin.test.keybind_modmask(1, 0, 9); hl.plugin.test.keybind_modmask(0, 0, 9)");
+        Tests::killAllWindows();
+        getFromSocket("/reload");
+    });
+
+    const auto                    pointOnMonitor = [](double x, double y) {
+        return getFromSocket(std::format(R"(/eval
+            local m = hl.get_active_workspace().monitor
+            hl.dispatch(hl.dsp.cursor.move({{ x = m.x + m.mode.width * {}, y = m.y + m.mode.height * {} }}))
+        )",
+                                         x, y));
+    };
+
+    OK(getFromSocket("/eval hl.config({ animations = { enabled = false } })"));
+    OK(getFromSocket("/dispatch hl.dsp.focus({ workspace = '1' })"));
+    SPAWN_KITTY("overview_carried");
+    const auto [X, Y] = activeWindowAt();
+    const auto [W, H] = activeWindowSize();
+
+    OK(getFromSocket("/dispatch hl.dsp.workspace.overview()"));
+    OK(getFromSocket("/dispatch hl.dsp.workspace.grid_move('right')"));
+    EXPECT_CONTAINS(getFromSocket("/activeworkspace"), "workspace 1");
+    OK(pointOnMonitor(.5, .5));
+    OK(getFromSocket("/eval hl.plugin.test.click(272, 1); hl.plugin.test.click(272, 0)"));
+    EXPECT_CONTAINS(getFromSocket("/activeworkspace"), "workspace 2");
+
+    OK(getFromSocket("/dispatch hl.dsp.focus({ workspace = '1' })"));
+    OK(getFromSocket("/dispatch hl.dsp.workspace.overview()"));
+    OK(getFromSocket(std::format(R"(/eval
+        local m = hl.get_active_workspace().monitor
+        hl.dispatch(hl.dsp.cursor.move({{ x = m.x + m.mode.width * .35 + ({} - m.x) * .30, y = m.y + m.mode.height * .35 + ({} - m.y) * .30 }}))
+    )",
+                                 X + W / 2, Y + H / 2)));
+    OK(getFromSocket("/eval hl.plugin.test.keybind_modmask(1, 64, 133); hl.plugin.test.click(272, 1)"));
+    OK(pointOnMonitor(.5, .83));
+    OK(getFromSocket("/eval hl.plugin.test.click(272, 0); hl.plugin.test.keybind_modmask(0, 0, 133)"));
+    EXPECT_CONTAINS(getFromSocket("/activeworkspace"), "windows: 0");
+    OK(getFromSocket("/eval hl.plugin.test.click(272, 1); hl.plugin.test.click(272, 0)"));
+    EXPECT_CONTAINS(getFromSocket("/activeworkspace"), "(0, 1)");
+    EXPECT_CONTAINS(getFromSocket("/activewindow"), "class: overview_carried");
+    EXPECT_CONTAINS(getFromSocket("/activewindow"), "floating: 0");
+}

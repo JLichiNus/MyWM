@@ -35,7 +35,11 @@ bool CRenderPass::needsPrecomputeBlur(CRenderContext& ctx) {
 }
 
 void CRenderPass::add(UP<IPassElement>&& el) {
-    m_passElements.emplace_back(SPassElementData{.element = std::move(el)});
+    m_passElements.emplace_back(SPassElementData{.element = std::move(el), .clip = m_clip});
+}
+
+void CRenderPass::setClip(std::optional<CBox> clip) {
+    m_clip = clip;
 }
 
 void CRenderPass::simplify(CRenderContext& ctx, bool willBlur, const CRegion& liveBlurRegion) {
@@ -111,6 +115,7 @@ void CRenderPass::simplify(CRenderContext& ctx, bool willBlur, const CRegion& li
 }
 
 void CRenderPass::clear() {
+    m_clip.reset();
     m_passElements.clear();
     m_damage.clear();
     m_occludedRegions.clear();
@@ -149,6 +154,7 @@ CRegion CRenderPass::render(CRenderContext& ctx, const CRegion& damage_) {
     bool    willBlur = false, willDisableSimplification = false, willPrecomputeBlur = false, requiresFullDamage = false, conditionalPreBlur = false;
     CRegion blurRegion;
     for (auto& el : m_passElements) {
+        willDisableSimplification             = willDisableSimplification || el.clip.has_value();
         el.element->needsLiveBlurCached       = el.element->needsLiveBlur(ctx);
         el.element->needsPrecomputeBlurCached = el.element->needsPrecomputeBlur(ctx);
 
@@ -226,6 +232,8 @@ CRegion CRenderPass::render(CRenderContext& ctx, const CRegion& damage_) {
     if (ctx.m_data.noSimplify || willDisableSimplification) {
         for (auto& el : m_passElements) {
             el.elementDamage = m_damage;
+            if (el.clip)
+                el.elementDamage.intersect(*el.clip);
         }
     } else
         simplify(ctx, willBlur, liveBlurRegion);

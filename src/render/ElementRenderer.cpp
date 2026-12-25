@@ -296,9 +296,9 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement> 
         if (m_renderData.renderingTransformedSource)
             return m_renderData.damage.copy();
 
-        CRegion renderDamage = m_renderData.damage.copy().intersect(windowBox);
-        m_renderData.renderModif.applyToRegion(renderDamage);
-        return renderDamage;
+        auto outputBox = windowBox;
+        m_renderData.renderModif.applyToBox(outputBox);
+        return m_renderData.damage.copy().intersect(outputBox);
     };
 
     // check for fractional scale surfaces misaligning the buffer size
@@ -471,19 +471,20 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
     if (element->m_data.blur) {
         // make a damage region for this window
         CRegion texDamage = element->m_data.useProvidedDamage ? element->m_data.damage : m_renderData.damage;
-        if (!element->m_data.useProvidedDamage && !m_renderData.renderingTransformedSource)
-            texDamage.intersect(element->m_data.box.x, element->m_data.box.y, element->m_data.box.width, element->m_data.box.height);
+        if (!element->m_data.useProvidedDamage && !m_renderData.renderingTransformedSource) {
+            auto outputBox = element->m_data.box;
+            m_renderData.renderModif.applyToBox(outputBox);
+            texDamage.intersect(outputBox);
+        }
 
-        // While renderTextureInternalWithDamage will clip the blur as well,
-        // clipping texDamage here allows blur generation to be optimized.
-        if (!element->m_data.clipRegion.empty())
-            texDamage.intersect(element->m_data.clipRegion);
+        if (!element->m_data.clipRegion.empty()) {
+            auto outputClip = element->m_data.clipRegion.copy();
+            m_renderData.renderModif.applyToRegion(outputClip);
+            texDamage.intersect(outputClip);
+        }
 
         if (texDamage.empty())
             return;
-
-        if (!element->m_data.useProvidedDamage)
-            m_renderData.renderModif.applyToRegion(texDamage);
 
         element->m_data.damage = texDamage;
 

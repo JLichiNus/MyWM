@@ -1,3 +1,62 @@
+# MyWM
+
+MyWM is a fork of Hyprland 0.57.0 for running alongside a Hyprland installation. It keeps the compositor, Lua API, Wayland protocols, and Xwayland support. Its TTY watchdog is `start-mywm` and its IPC client is `mywmctl`.
+
+## Build and run on Arch Linux
+
+Use a C++26 compiler with `#embed` support, CMake 3.30 or newer, Ninja, and the dependencies checked by `CMakeLists.txt`. Both Git submodules must be initialized. Run these commands from the repository root as your regular user.
+
+```sh
+git submodule update --init --recursive
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+cmake --install build
+ctest --test-dir build -R '^mywm-isolation$' --output-on-failure
+```
+
+CMake installs the three MyWM binaries and their assets under `build/local` by default. MyWM loads `${XDG_CONFIG_HOME:-$HOME/.config}/mywm/mywm.lua` and can generate it on first launch. An explicit `--config` takes priority over `MYWM_CONFIG`.
+
+Switch to a free TTY with **Ctrl+Alt+F2**, sign in as your regular user, and run the watchdog.
+
+```sh
+~/Projects/MyWM/build/local/bin/start-mywm
+```
+
+In the default configuration, **Super+Q** opens Kitty and **Super+M** exits MyWM. Use **Ctrl+Alt+F1** to return to a running Hyprland session on `tty1`. Use the corresponding function key if Hyprland is on another VT.
+
+```sh
+/usr/bin/hyprctl instances
+~/Projects/MyWM/build/local/bin/mywmctl instances
+~/Projects/MyWM/build/local/bin/mywmctl -i 0 version
+```
+
+The clients discover their respective instances in `$XDG_RUNTIME_DIR/hypr` and `$XDG_RUNTIME_DIR/mywm`. From a terminal launched by MyWM, `mywmctl` can select the instance using `MYWM_INSTANCE_SIGNATURE`. MyWM keeps the automatic session environment local to its own processes. The optional D-Bus export in `hl.env` and `cursor.sync_gsettings_theme` write to shared user services when explicitly enabled.
+
+To remove the local installation, exit MyWM and remove `~/Projects/MyWM/build/local`. The source checkout and build files can be kept for rebuilding. To remove your MyWM settings and state as well, remove the `mywm` subdirectories under your XDG config, data and cache directories, which default to `~/.config`, `~/.local/share` and `~/.cache`.
+
+## Workspace grid
+
+Each monitor has its own grid. A directional step uses the focused monitor and opens the neighboring cell, creating an empty workspace on demand. Coordinates increase to the right and down. On the monitor owning workspace 1, the first ten numbered workspaces occupy the row from `(0, 0)` to `(9, 0)` when available on that monitor. Numbered shortcuts and workspace rules keep their existing addresses. Scratchpads remain separate from the grid.
+
+| Shortcut | Wheel up | Wheel down |
+| --- | --- | --- |
+| Super + wheel | Left | Right |
+| Super + Shift + wheel | Up | Down |
+
+Change the direction strings passed to `hl.dsp.workspace.grid_move()` in your MyWM Lua config to remap the shortcuts. `binds.scroll_event_delay` controls how often wheel bindings fire. The grid slide moves windows over a fixed background. It uses the `workspacesGrid` animation, which defaults to 200 ms and the `easeOutCubic` curve. During a slide, additional directional commands for that monitor are ignored. Use the normal numbered shortcuts to jump directly to a numbered workspace.
+
+To carry a window between cells, keep **Super + left mouse button** held on the window and use the same wheel shortcuts. The window follows the pointer through each slide. Release the drag to drop the window into the current workspace. A tiled window returns to tiling on drop.
+
+**Super+Tab** opens the workspace overview on the focused monitor. The same wheel shortcuts move across the grid. Click anywhere in a card to open its workspace with normal focus rules, or press **Esc** to return to the active workspace. To move a window, hold **Super + left mouse button** over its preview and release over a destination card. The overview stays open after the drop, and empty cells can be opened or used as drop targets.
+
+Open Kitty with **Super+Q**, go one cell right and open another Kitty. Move down into an empty cell, then go up and left to return to the two windows. While MyWM is running, you can inspect the active cell from another TTY.
+
+```sh
+~/Projects/MyWM/build/local/bin/mywmctl -i 0 repl 'local w = hl.get_active_workspace(); print(w.grid_x, w.grid_y)'
+```
+
+## Upstream Hyprland
+
 <div align = center>
 
 <img src="https://raw.githubusercontent.com/hyprwm/Hyprland/main/assets/header.svg" width="750" height="300" alt="banner">

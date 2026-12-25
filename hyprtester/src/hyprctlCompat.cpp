@@ -28,9 +28,9 @@ static std::string getRuntimeDir() {
     const auto XDG = getenv("XDG_RUNTIME_DIR");
 
     if (!XDG)
-        return std::format("/run/user/{}/hypr", getUID());
+        return std::format("/run/user/{}/mywm", getUID());
 
-    return std::format("{}/hypr", XDG);
+    return std::format("{}/mywm", XDG);
 }
 
 std::vector<SInstanceData> instances() {
@@ -42,7 +42,7 @@ std::vector<SInstanceData> instances() {
     } catch (std::exception& e) { return {}; }
 
     for (const auto& el : std::filesystem::directory_iterator(getRuntimeDir())) {
-        if (!std::filesystem::exists(el.path() / "hyprland.lock"))
+        if (!std::filesystem::exists(el.path() / "mywm.lock"))
             continue;
 
         // read lock
@@ -54,7 +54,7 @@ std::vector<SInstanceData> instances() {
         } catch (std::exception& e) { continue; }
 
         // read file
-        std::ifstream ifs(std::format("{}/hyprland.lock", el.path().string()));
+        std::ifstream ifs(std::format("{}/mywm.lock", el.path().string()));
 
         int           i = 0;
         for (std::string line; std::getline(ifs, line); ++i) {

@@ -2,7 +2,7 @@
 #include "../../desktop/state/Fadeout.hpp"
 
 bool Render::sceneIncludesShell(eSceneMode mode) {
-    return mode != eSceneMode::WORKSPACE_WINDOWS;
+    return mode == eSceneMode::MONITOR || mode == eSceneMode::WORKSPACE_WITH_SHELL;
 }
 
 bool Render::sceneSelectsWindow(eSceneMode mode, const SSceneWindowState& window) {
@@ -10,7 +10,7 @@ bool Render::sceneSelectsWindow(eSceneMode mode, const SSceneWindowState& window
         return window.monitorVisible;
 
     const bool OUTPUT_GLOBAL = mode == eSceneMode::WORKSPACE_WITH_SHELL && window.floating && window.pinned && window.onOwnerMonitor;
-    return window.mapped && !window.hidden && (window.belongsToWorkspace || OUTPUT_GLOBAL);
+    return window.mapped && !window.hidden && (window.belongsToWorkspace || OUTPUT_GLOBAL) && (mode != eSceneMode::WORKSPACE_SLIDE || !window.pinned);
 }
 
 bool Render::sceneSelectsPopup(bool workspaceScene, const SScenePopupState& popup) {

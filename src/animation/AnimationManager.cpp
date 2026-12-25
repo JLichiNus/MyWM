@@ -39,6 +39,7 @@ CHyprAnimationManager::CHyprAnimationManager() {
         g_pEventLoopManager->addTimer(m_animationTimer);
 
     addBezierWithName("linear", Vector2D(0.0, 0.0), Vector2D(1.0, 1.0));
+    addBezierWithName("easeOutCubic", Vector2D(1.0 / 3.0, 1.0), Vector2D(2.0 / 3.0, 1.0));
 }
 
 template <Animable VarType>

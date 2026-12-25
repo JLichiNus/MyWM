@@ -731,6 +731,9 @@ void CConfigManager::reload() {
 }
 
 void CConfigManager::postConfigReload() {
+    if (g_pCompositor->m_onlyConfigVerification)
+        return;
+
     static auto PSUPPRESSERRORS = CConfigValue<Config::INTEGER>("debug.suppress_errors");
     static auto PXWAYLAND       = CConfigValue<Config::INTEGER>("xwayland.enabled");
     static auto PMANUALCRASH    = CConfigValue<Config::INTEGER>("debug.manual_crash");
@@ -815,7 +818,7 @@ void CConfigManager::postConfigReload() {
         LOG(Log::DEBUG,
             "Disabling stdout logs (debug.enable_stdout_logs = 0). "
             "Further logs will be written to {}",
-            g_pCompositor->m_instancePath + (ISDEBUG ? "/hyprlandd.log" : "/hyprland.log"));
+            g_pCompositor->m_instancePath + (ISDEBUG ? "/mywmd.log" : "/mywm.log"));
 
     handlePluginLoads();
 
@@ -1078,7 +1081,7 @@ std::expected<void, std::string> CConfigManager::generateDefaultConfig(const std
         ofs << EXAMPLE_CONFIG_LUA;
     } else {
         std::string n = std::string{EXAMPLE_CONFIG_LUA};
-        replaceInString(n, "\nlocal menu        = \"hyprlauncher\"\n", "\nlocal menu        = \"hyprland-run\"\n");
+        replaceInString(n, "\nlocal menu        = \"fuzzel\"\n", "\nlocal menu        = \"hyprland-run\"\n");
         ofs << n;
     }
 

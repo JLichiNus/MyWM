@@ -1,4 +1,5 @@
 #include <render/scene/SceneSelection.hpp>
+#include <render/WindowRenderPresentation.hpp>
 #include <render/Context.hpp>
 #include <desktop/state/Fadeout.hpp>
 
@@ -232,4 +233,29 @@ TEST(SceneSelection, FadeoutPrivacyPersistsForWindowLayerAndPopupOrigins) {
             }
         }
     }
+}
+TEST(SceneSelection, WorkspaceSlideKeepsCellContentSeparate) {
+    using Render::eSceneMode;
+    const auto                MODE = eSceneMode::WORKSPACE_SLIDE;
+    Render::SSceneWindowState window{.mapped = true, .belongsToWorkspace = true, .monitorVisible = true, .floating = true, .onOwnerMonitor = true};
+
+    EXPECT_TRUE(Render::sceneSelectsWindow(MODE, window));
+    window.belongsToWorkspace = false;
+    EXPECT_FALSE(Render::sceneSelectsWindow(MODE, window));
+    window.belongsToWorkspace = true;
+    window.pinned             = true;
+    EXPECT_FALSE(Render::sceneSelectsWindow(MODE, window));
+    EXPECT_FALSE(Render::sceneIncludesShell(MODE));
+}
+
+TEST(SceneSelection, WorkspaceSlideTranslatesWithoutWorkspaceFade) {
+    Render::SWindowPresentationState state;
+    state.hasWorkspacePresentation = true;
+    state.workspaceOffset          = {0, -320};
+    state.workspaceAlpha           = 0.F;
+
+    const auto PRESENTATION = Render::resolveWindowPresentation(state, Render::eSceneMode::WORKSPACE_SLIDE);
+    EXPECT_EQ(PRESENTATION.workspaceOffset, state.workspaceOffset);
+    EXPECT_EQ(PRESENTATION.fadeAlpha, 1.F);
+    EXPECT_TRUE(PRESENTATION.alphaVisible);
 }

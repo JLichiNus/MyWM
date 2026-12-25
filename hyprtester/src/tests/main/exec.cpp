@@ -33,8 +33,8 @@ TEST_CASE(processSpawning) {
         }
 
         const std::string sleepParentComm = Tests::execAndGet(std::format("cat \"/proc/$(ps -o ppid:1= -p {})/comm\"", sleepPidS));
-        NLog::log("{}Expecting that sleep's parent is Hyprland", Colors::YELLOW);
-        EXPECT_CONTAINS(sleepParentComm, "Hyprland");
+        NLog::log("{}Expecting that sleep's parent is MyWM", Colors::YELLOW);
+        EXPECT_CONTAINS(sleepParentComm, "MyWM");
 
         std::this_thread::sleep_for(std::chrono::seconds(duration));
 

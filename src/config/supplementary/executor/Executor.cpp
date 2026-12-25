@@ -27,15 +27,6 @@ CExecutor::CExecutor() {
 
         m_isLaunchingExecOnce = true;
 
-        // update dbus env
-        if (g_pCompositor->m_aqBackend->hasSession())
-            spawnRaw(
-#ifdef USES_SYSTEMD
-                "systemctl --user import-environment DISPLAY WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE XDG_CURRENT_DESKTOP QT_QPA_PLATFORMTHEME PATH XDG_DATA_DIRS && hash "
-                "dbus-update-activation-environment 2>/dev/null && "
-#endif
-                "dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP HYPRLAND_INSTANCE_SIGNATURE QT_QPA_PLATFORMTHEME PATH XDG_DATA_DIRS");
-
         m_firstExecDispatched = true;
 
         for (auto const& c : m_execOnce)

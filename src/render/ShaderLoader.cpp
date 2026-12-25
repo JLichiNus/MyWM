@@ -185,14 +185,18 @@ std::string CShaderLoader::loadShader(const std::string& filename) {
         if (src.has_value())
             return src.value();
     }
-    const auto home = Hyprutils::Path::getHome();
-    if (home.has_value()) {
-        const auto src = NFsUtils::readFileAsString(std::format("{}/hypr/shaders/{}", home.value(), filename));
-        if (src.has_value())
+    std::filesystem::path configHome;
+    if (const auto XDG_CONFIG_HOME = Hyprutils::Path::getXdgConfigHome(); XDG_CONFIG_HOME)
+        configHome = *XDG_CONFIG_HOME;
+    else if (const auto HOME = Hyprutils::Path::getHome(); HOME)
+        configHome = *HOME;
+
+    if (!configHome.empty()) {
+        if (const auto src = NFsUtils::readFileAsString(configHome / "mywm" / "shaders" / filename); src)
             return src.value();
     }
     for (auto& e : ASSET_PATHS) {
-        const auto src = NFsUtils::readFileAsString(std::format("{}/hypr/shaders/{}", e, filename));
+        const auto src = NFsUtils::readFileAsString(std::format("{}/shaders/{}", e, filename));
         if (src.has_value())
             return src.value();
     }

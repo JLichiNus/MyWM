@@ -73,7 +73,7 @@ CDonationNagManager::CDonationNagManager() {
         return;
     }
 
-    if (!NFsUtils::executableExistsInPath("hyprland-donate-screen")) {
+    if (!NFsUtils::executableExistsInPath("mywm-donate-screen")) {
         LOG(Log::ERR, "DonationNag: executable doesn't exist, skipping.");
         return;
     }
@@ -129,7 +129,7 @@ void CDonationNagManager::fire() {
     m_fired = true;
 
     g_pEventLoopManager->doLater([] {
-        CProcess proc("hyprland-donate-screen", {});
+        CProcess proc("mywm-donate-screen", {});
         proc.runAsync();
     });
 }

@@ -14,6 +14,7 @@
 #include "../../../layout/algorithm/TiledAlgorithm.hpp"
 #include "../../../layout/supplementary/WorkspaceAlgoMatcher.hpp"
 #include "../../../workspace/RegularWorkspace.hpp"
+#include "../../../state/workspace/Grid.hpp"
 #include "../../../Compositor.hpp"
 #include "workspace/AbstractWorkspace.hpp"
 
@@ -111,7 +112,12 @@ static int workspaceIndex(lua_State* L) {
         lua_pushstring(L, ws->displayName().c_str());
     else if (key == "addressable_name")
         lua_pushstring(L, ws->addressableName().c_str());
-    else if (key == "id") {
+    else if (key == "grid_x" || key == "grid_y") {
+        if (const auto CELL = State::Workspace::Grid::coordinates(ws); CELL)
+            lua_pushinteger(L, key == "grid_x" ? CELL->x : CELL->y);
+        else
+            lua_pushnil(L);
+    } else if (key == "id") {
         // for compatibility under lua, keep this field populated with a numbered ID if there is one,
         // or nil
         auto id = ws->id();

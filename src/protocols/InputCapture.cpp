@@ -25,6 +25,7 @@
 #include <libeis.h>
 #include <optional>
 #include <string>
+#include <unistd.h>
 
 static int eisCounter = 0;
 
@@ -43,7 +44,7 @@ CInputCaptureResource::CInputCaptureResource(SP<CHyprlandInputCaptureV1> resourc
     m_resource->setRelease([this](CHyprlandInputCaptureV1* r, uint32_t activationId, double x, double y) { onRelease(activationId, x, y); });
     m_resource->setClearBarriers([this](CHyprlandInputCaptureV1* r) { onClearBarriers(); });
 
-    m_eis = makeUnique<CEis>(std::format("eis-{}", eisCounter++));
+    m_eis = makeUnique<CEis>(std::format("mywm-eis-{}-{}", getpid(), eisCounter++));
 
     if (Hyprutils::OS::CFileDescriptor eisFd{m_eis->getFileDescriptor()}; eisFd.isValid())
         m_resource->sendEisFd(eisFd.get());

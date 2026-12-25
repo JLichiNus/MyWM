@@ -5,19 +5,18 @@ file(READ "${CMAKE_SOURCE_DIR}/VERSION" VER_RAW)
 string(STRIP ${VER_RAW} VER)
 
 project(
-  Hyprland
+  MyWM
   DESCRIPTION "A Modern C++ Wayland Compositor"
   VERSION ${VER})
 
 include(CTest)
 include(CheckIncludeFile)
+if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
+  set(CMAKE_INSTALL_PREFIX "${CMAKE_BINARY_DIR}/local" CACHE PATH "MyWM install prefix" FORCE)
+endif()
 include(GNUInstallDirs)
 
 set(HYPRLAND_VERSION ${VER})
-set(PREFIX ${CMAKE_INSTALL_PREFIX})
-set(INCLUDEDIR ${CMAKE_INSTALL_INCLUDEDIR})
-set(BINDIR ${CMAKE_INSTALL_BINDIR})
-
 set(CMAKE_MESSAGE_LOG_LEVEL "STATUS")
 
 message(STATUS "Gathering git info")
@@ -46,7 +45,7 @@ if(NOT udis_dep_FOUND)
   if(NOT("${udis_nopc}" MATCHES "udis_nopc-NOTFOUND"))
     message(STATUS "Found udis86 at ${udis_nopc}")
   else()
-    add_subdirectory("subprojects/udis86")
+    add_subdirectory("subprojects/udis86" EXCLUDE_FROM_ALL)
     include_directories("subprojects/udis86")
     message(STATUS "udis86 dependency not found, falling back to subproject")
   endif()
@@ -85,12 +84,12 @@ message(
   STATUS "Found wayland-scanner pkgdatadir at ${WAYLAND_SCANNER_PKGDATA_DIR}")
 
 if(CMAKE_BUILD_TYPE MATCHES Debug OR CMAKE_BUILD_TYPE MATCHES DEBUG)
-  message(STATUS "Configuring Hyprland in Debug with CMake")
+  message(STATUS "Configuring MyWM in Debug with CMake")
   add_compile_definitions(HYPRLAND_DEBUG)
   set(BUILD_TESTING ON)
 else()
   add_compile_options(-O3)
-  message(STATUS "Configuring Hyprland in Release with CMake")
+  message(STATUS "Configuring MyWM in Release with CMake")
   set(BUILD_TESTING OFF)
 endif()
 
@@ -128,7 +127,7 @@ set(GLES_VERSION "GLES3")
 find_package(OpenGL REQUIRED COMPONENTS ${GLES_VERSION})
 find_package(glslang CONFIG REQUIRED)
 
-find_package(glaze QUIET)
+find_package(glaze 7...<8 QUIET)
 if(NOT CMAKE_SYSTEM_NAME MATCHES "OpenBSD")
   if(NOT glaze_FOUND)
     set(GLAZE_VERSION v7.2.0)
@@ -304,11 +303,11 @@ if(USE_TRACY)
 endif()
 
 add_library(hyprland_lib STATIC ${SRCFILES})
-add_executable(Hyprland src/main.cpp ${TRACY_CPP_FILES})
-target_link_libraries(Hyprland hyprland_lib)
+add_executable(MyWM src/main.cpp ${TRACY_CPP_FILES})
+target_link_libraries(MyWM hyprland_lib)
 
 target_include_directories(hyprland_lib PUBLIC ${deps_INCLUDE_DIRS} ${LUA_INCLUDE_DIRS})
-target_include_directories(Hyprland PUBLIC ${deps_INCLUDE_DIRS} ${LUA_INCLUDE_DIRS})
+target_include_directories(MyWM PUBLIC ${deps_INCLUDE_DIRS} ${LUA_INCLUDE_DIRS})
 target_link_libraries(hyprland_lib PRIVATE glaze::glaze)
 
 set(USE_GPROF OFF)
@@ -336,7 +335,7 @@ if(USE_TRACY)
 
   option(TRACY_ENABLE "" ON)
   option(TRACY_ON_DEMAND "" ON)
-  add_subdirectory(subprojects/tracy)
+  add_subdirectory(subprojects/tracy EXCLUDE_FROM_ALL)
 
   add_compile_options(-fno-omit-frame-pointer)
 
@@ -411,27 +410,6 @@ else()
   target_link_libraries(hyprland_lib PUBLIC PkgConfig::xdeps)
 endif()
 
-configure_file(hyprland.pc.in hyprland.pc @ONLY)
-
-if(NO_SYSTEMD)
-  message(STATUS "SYSTEMD support is disabled...")
-else()
-  message(STATUS "SYSTEMD support is requested (NO_SYSTEMD not defined)...")
-  add_compile_definitions(USES_SYSTEMD)
-
-  install(FILES ${CMAKE_SOURCE_DIR}/systemd/hyprland-session.target
-          DESTINATION ${CMAKE_INSTALL_LIBDIR}/systemd/user)
-
-  # session file -uwsm
-  if(NO_UWSM)
-    message(STATUS "UWSM support is disabled...")
-  else()
-    message(STATUS "UWSM support is enabled (NO_UWSM not defined)...")
-    install(FILES ${CMAKE_SOURCE_DIR}/systemd/hyprland-uwsm.desktop
-            DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/wayland-sessions)
-  endif()
-endif()
-
 set(CPACK_PROJECT_NAME ${PROJECT_NAME})
 set(CPACK_PROJECT_VERSION ${PROJECT_VERSION})
 include(CPack)
@@ -459,7 +437,7 @@ target_link_libraries(
 )
 
 target_link_libraries(
-  Hyprland
+  MyWM
   ${LIBRT}
   hyprland_lib)
 if(udis_dep_FOUND)
@@ -470,7 +448,6 @@ else()
   target_link_libraries(hyprland_lib PUBLIC libudis86)
 endif()
 
-# used by `make installheaders`, to ensure the headers are generated
 add_custom_target(generate-protocol-headers)
 
 if(Python3_Interpreter_FOUND)
@@ -482,7 +459,7 @@ if(Python3_Interpreter_FOUND)
     VERBATIM)
 
   add_dependencies(hyprland_lib generate-lua-stubs)
-  add_dependencies(Hyprland generate-lua-stubs)
+  add_dependencies(MyWM generate-lua-stubs)
 
   add_custom_target(
     check-lua-stubs
@@ -625,12 +602,9 @@ protocolwayland()
 add_subdirectory(hyprctl)
 add_subdirectory(start)
 
-if(NO_HYPRPM)
-  message(STATUS "hyprpm is disabled")
-else()
-  add_subdirectory(hyprpm)
-  message(STATUS "hyprpm is enabled (NO_HYPRPM not defined)")
-endif()
+add_test(NAME mywm-isolation
+  COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/mywm-isolation.sh"
+          $<TARGET_FILE:MyWM> $<TARGET_FILE:mywmctl>)
 
 # Set proper permissions for directories, otherwise they could end up 700
 set(CMAKE_INSTALL_DEFAULT_DIRECTORY_PERMISSIONS
@@ -638,69 +612,24 @@ set(CMAKE_INSTALL_DEFAULT_DIRECTORY_PERMISSIONS
     GROUP_READ GROUP_EXECUTE
     WORLD_READ WORLD_EXECUTE)
 
-# binary and symlink
-install(TARGETS Hyprland)
+install(TARGETS MyWM)
 
-install(
-  CODE "execute_process( \
-        COMMAND ${CMAKE_COMMAND} -E create_symlink \
-        ${CMAKE_INSTALL_FULL_BINDIR}/Hyprland \
-        \"\$ENV{DESTDIR}${CMAKE_INSTALL_FULL_BINDIR}/hyprland\" \
-        )")
-# session file
-configure_file(
-    ${CMAKE_SOURCE_DIR}/example/hyprland.desktop.in
-    ${CMAKE_SOURCE_DIR}/example/hyprland.desktop
-    @ONLY
-)
-install(FILES ${CMAKE_SOURCE_DIR}/example/hyprland.desktop
-        DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/wayland-sessions)
-
-# allow Hyprland to find assets
-add_compile_definitions(DATAROOTDIR="${CMAKE_INSTALL_FULL_DATAROOTDIR}")
+target_compile_definitions(hyprland_lib PRIVATE
+  MYWM_ASSET_DIR="${CMAKE_INSTALL_FULL_DATADIR}/mywm"
+  MYWM_SOURCE_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets/install")
 
 # installable assets
 file(GLOB_RECURSE INSTALLABLE_ASSETS "assets/install/*")
 install(FILES ${INSTALLABLE_ASSETS}
-        DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/hypr)
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/mywm)
 
 # default lua config
 install(FILES ${CMAKE_SOURCE_DIR}/example/hyprland.lua
-        DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/hypr)
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/mywm RENAME mywm.lua)
 
 # LuaLS stubs
 install(FILES ${CMAKE_SOURCE_DIR}/meta/hl.meta.lua
-        DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/hypr/stubs)
-
-# portal config
-install(FILES ${CMAKE_SOURCE_DIR}/assets/hyprland-portals.conf
-        DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/xdg-desktop-portal)
-
-# man pages
-file(GLOB_RECURSE MANPAGES "docs/*.1")
-install(FILES ${MANPAGES} DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
-
-# pkgconfig entry
-install(FILES ${CMAKE_BINARY_DIR}/hyprland.pc
-        DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/pkgconfig)
-
-# protocol headers
-set(HEADERS_PROTO "${CMAKE_CURRENT_SOURCE_DIR}/protocols")
-install(
-  DIRECTORY ${HEADERS_PROTO}
-  DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/hyprland
-  FILES_MATCHING
-  PATTERN "*.h*")
-
-# hyprland headers
-set(HEADERS_SRC "${CMAKE_CURRENT_SOURCE_DIR}/src")
-install(
-  DIRECTORY ${HEADERS_SRC}
-  DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/hyprland
-  FILES_MATCHING
-  PATTERN "*.h"
-  PATTERN "*.hpp"
-  PATTERN "*.inc")
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/mywm/stubs)
 
 if(BUILD_TESTING OR WITH_TESTS)
   message(STATUS "Building tests")
@@ -730,9 +659,9 @@ if(BUILD_TESTING OR WITH_TESTS)
   target_link_libraries(hyprland_lib PUBLIC gcov)
 
   # Enable coverage in hyprland exe
-  target_compile_options(Hyprland PRIVATE --coverage)
-  target_link_options(Hyprland PRIVATE --coverage)
-  target_link_libraries(Hyprland gcov)
+  target_compile_options(MyWM PRIVATE --coverage)
+  target_link_options(MyWM PRIVATE --coverage)
+  target_link_libraries(MyWM gcov)
 endif()
 
 if(BUILD_TESTING)

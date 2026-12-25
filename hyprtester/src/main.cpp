@@ -1,5 +1,5 @@
 
-// This is a tester for Hyprland. It will launch the built binary in ./build/Hyprland
+// This is a tester for MyWM. It will launch the built binary in ./build/MyWM
 // in headless mode and test various things.
 // for now it's quite basic and limited, but will be expanded in the future.
 
@@ -84,7 +84,7 @@ static bool hyprlandAlive() {
     NLog::log(R"(Arguments:
     --help              -h         - Show this message again
     --config FILE       -c FILE    - Specify config file to use (default: './test.lua')
-    --binary FILE       -b FILE    - Specify Hyprland binary to use (default: '../build/Hyprland')
+    --binary FILE       -b FILE    - Specify MyWM binary to use (default: '../build/MyWM')
     --plugin FILE       -p FILE    - Specify the location of the test plugin (default: './')
     [TEST_NAMES]                   - Specify list of tests to run (separated by spaces).
                                      If omitted, all tests will run.)");
@@ -145,7 +145,7 @@ static SSettings parseSettings(const std::span<const char*> args) {
     if (settings.configPath.empty())
         settings.configPath = validatePathOrDie(cwd / "test.lua");
     if (settings.binaryPath.empty())
-        settings.binaryPath = validatePathOrDie(cwd / "../build/Hyprland");
+        settings.binaryPath = validatePathOrDie(cwd / "../build/MyWM");
     if (settings.pluginPath.empty())
         settings.pluginPath = cwd;
 
@@ -260,13 +260,14 @@ int main(int argc, char** argv, char** envp) {
     // wonderful, we are in. Let's get the instance signature.
     NLog::yellow("trying to get INSTANCES");
     const auto INSTANCES = instances();
-    if (INSTANCES.empty()) {
+    const auto INSTANCE  = std::ranges::find(INSTANCES, hyprlandProc->pid(), &SInstanceData::pid);
+    if (INSTANCE == INSTANCES.end()) {
         NLog::red("Hyprland failed to launch (2)");
         return 1;
     }
 
-    HIS       = INSTANCES.back().id;
-    WLDISPLAY = INSTANCES.back().wlSocket;
+    HIS       = INSTANCE->id;
+    WLDISPLAY = INSTANCE->wlSocket;
 
     NLog::yellow("trying to get create headless output");
     const auto CREATE_HEADLESS_2 = getFromSocket("/output create headless HEADLESS-2");

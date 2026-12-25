@@ -16,6 +16,7 @@ namespace Render {
         bool    needsPrecomputeBlur(CRenderContext& ctx);
 
         void    add(UP<IPassElement>&& elem);
+        void    setClip(std::optional<CBox> clip);
         void    clear();
         void    removeAllOfType(const std::string& type);
 
@@ -25,10 +26,12 @@ namespace Render {
         CRegion              m_damage;
         std::vector<CRegion> m_occludedRegions;
         CRegion              m_totalLiveBlurRegion;
+        std::optional<CBox>  m_clip;
 
         struct SPassElementData {
             CRegion          elementDamage;
             UP<IPassElement> element;
+            std::optional<CBox> clip;
             bool             discard = false;
         };
 

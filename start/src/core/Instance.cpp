@@ -5,6 +5,7 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <sys/poll.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -28,6 +29,16 @@ using namespace std::string_literals;
 
 //
 void CHyprlandInstance::runHyprlandThread(bool safeMode, bool lockedCrash) {
+    std::string executable = g_state->customPath.value_or("MyWM");
+#ifdef __linux__
+    if (!g_state->customPath) {
+        std::error_code ec;
+        const auto      SELF = std::filesystem::read_symlink("/proc/self/exe", ec);
+        if (!ec)
+            executable = (SELF.parent_path() / "MyWM").string();
+    }
+#endif
+
     std::vector<std::string> argsStd;
     argsStd.emplace_back("--watchdog-fd");
     argsStd.emplace_back(std::format("{}", m_toHlPid.get()));
@@ -44,7 +55,7 @@ void CHyprlandInstance::runHyprlandThread(bool safeMode, bool lockedCrash) {
     // spawn a process manually. Hyprutils' Async is detached, while Sync redirects stdout
     // TODO: make Sync respect fds?
 
-    std::vector<char*> args = {strdup(g_state->customPath.value_or("Hyprland").c_str())};
+    std::vector<char*> args = {strdup(executable.c_str())};
     for (const auto& a : argsStd) {
         args.emplace_back(strdup(a.c_str()));
     }
@@ -61,11 +72,10 @@ void CHyprlandInstance::runHyprlandThread(bool safeMode, bool lockedCrash) {
 #endif
 
         if (Nix::shouldUseNixGL()) {
-            argsStd.insert(argsStd.begin(), g_state->customPath.value_or("Hyprland"));
-            args.insert(args.begin(), strdup(argsStd.front().c_str()));
+            args.insert(args.begin(), strdup("nixGL"));
             execvp("nixGL", args.data());
         } else
-            execvp(g_state->customPath.value_or("Hyprland").c_str(), args.data());
+            execvp(executable.c_str(), args.data());
 
         g_logger->log(Hyprutils::CLI::LOG_ERR, "fork(): execvp failed: {}", strerror(errno));
         std::fflush(stdout);

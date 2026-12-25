@@ -37,9 +37,6 @@
 #include "debug/crash/CrashReporter.hpp"
 #include "render/GLRenderer.hpp"
 #include "render/ShaderLoader.hpp"
-#ifdef USES_SYSTEMD
-#include <helpers/SdDaemon.hpp> // for SdNotify
-#endif
 #include "helpers/fs/FsUtils.hpp"
 #include "helpers/env/Env.hpp"
 #include "protocols/SecurityContext.hpp"
@@ -197,12 +194,12 @@ CCompositor::CCompositor(bool onlyConfig) : m_onlyConfigVerification(onlyConfig)
     setMallocThreshold();
 
     const auto* XDG_RUNTIME_DIR = getenv("XDG_RUNTIME_DIR");
-    m_hyprTempDataRoot          = std::format("{}/hypr", XDG_RUNTIME_DIR ? XDG_RUNTIME_DIR : "");
-
-    if (m_hyprTempDataRoot.starts_with("/hypr")) {
+    if (!XDG_RUNTIME_DIR || !std::filesystem::path{XDG_RUNTIME_DIR}.is_absolute()) {
         std::println("Bailing out, $XDG_RUNTIME_DIR is invalid");
         throw std::runtime_error("CCompositor() failed");
     }
+
+    m_hyprTempDataRoot = std::format("{}/mywm", XDG_RUNTIME_DIR);
 
     if (!m_hyprTempDataRoot.starts_with("/run/user"))
         std::println("[!!WARNING!!] XDG_RUNTIME_DIR looks non-standard. Proceeding anyways...");
@@ -213,7 +210,7 @@ CCompositor::CCompositor(bool onlyConfig) : m_onlyConfigVerification(onlyConfig)
 
     m_instanceSignature = std::format("{}_{}_{}", GIT_COMMIT_HASH, std::time(nullptr), distribution(engine));
 
-    setenv("HYPRLAND_INSTANCE_SIGNATURE", m_instanceSignature.c_str(), true);
+    setenv("MYWM_INSTANCE_SIGNATURE", m_instanceSignature.c_str(), true);
 
     if (!std::filesystem::exists(m_hyprTempDataRoot))
         mkdir(m_hyprTempDataRoot.c_str(), S_IRWXU);
@@ -350,7 +347,7 @@ void CCompositor::initServer(std::string socketName, int socketFd) {
 
     LOG(Log::DEBUG, "Instance Signature: {}", m_instanceSignature);
     LOG(Log::DEBUG, "Runtime directory: {}", m_instancePath);
-    LOG(Log::DEBUG, "Hyprland PID: {}", m_hyprlandPID);
+    LOG(Log::DEBUG, "MyWM PID: {}", m_hyprlandPID);
     LOG(Log::DEBUG, "===== SYSTEM INFO: =====");
     LOG(Log::DEBUG, "{}", Helpers::SystemInfo::getSystemInfo());
     LOG(Log::DEBUG, "========================");
@@ -395,9 +392,8 @@ void CCompositor::initServer(std::string socketName, int socketFd) {
         } else
             LOG(Log::WARN, "wl_display_add_socket_fd for {} returned {}: skipping", socketName, RETVAL);
     } else {
-        // get socket, avoid using 0
         for (int candidate = 1; candidate <= 32; candidate++) {
-            const auto CANDIDATESTR = std::format("wayland-{}", candidate);
+            const auto CANDIDATESTR = std::format("wayland-mywm-{}", candidate);
             const auto RETVAL       = wl_display_add_socket(m_wlDisplay, CANDIDATESTR.c_str());
             if (RETVAL >= 0) {
                 m_wlDisplaySocket = CANDIDATESTR;
@@ -421,8 +417,8 @@ void CCompositor::initServer(std::string socketName, int socketFd) {
     }
 
     setenv("WAYLAND_DISPLAY", m_wlDisplaySocket.c_str(), 1);
-    if (!getenv("XDG_CURRENT_DESKTOP")) {
-        setenv("XDG_CURRENT_DESKTOP", "Hyprland", 1);
+    if (const auto* DESKTOP = getenv("XDG_CURRENT_DESKTOP"); !DESKTOP || std::string_view{DESKTOP} == "Hyprland") {
+        setenv("XDG_CURRENT_DESKTOP", "MyWM", 1);
         m_desktopEnvSet = true;
     }
 
@@ -536,32 +532,17 @@ void CCompositor::cleanEnvironment() {
     // in compositor constructor
     unsetenv("WAYLAND_DISPLAY");
     // in startCompositor
-    unsetenv("HYPRLAND_INSTANCE_SIGNATURE");
+    unsetenv("MYWM_INSTANCE_SIGNATURE");
 
     // in main
-    unsetenv("HYPRLAND_CMD");
+    unsetenv("MYWM_CMD");
     unsetenv("XDG_BACKEND");
     if (m_desktopEnvSet)
         unsetenv("XDG_CURRENT_DESKTOP");
-
-    if (m_aqBackend->hasSession() && !Env::envEnabled("HYPRLAND_NO_SD_VARS") && !getenv("MANAGERPID")) {
-#ifdef USES_SYSTEMD
-        if (m_sdSessionTarget)
-            // stopping hyprland-session doesn't wait for dependent services; this does
-            Config::Supplementary::executor()->spawn("systemctl --user stop graphical-session.target");
-#endif
-        const auto CMD =
-#ifdef USES_SYSTEMD
-            "systemctl --user unset-environment DISPLAY WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE XDG_CURRENT_DESKTOP QT_QPA_PLATFORMTHEME PATH XDG_DATA_DIRS && hash "
-            "dbus-update-activation-environment 2>/dev/null && "
-#endif
-            "dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP HYPRLAND_INSTANCE_SIGNATURE QT_QPA_PLATFORMTHEME PATH XDG_DATA_DIRS";
-        Config::Supplementary::executor()->spawn(CMD);
-    }
 }
 
 void CCompositor::stopCompositor() {
-    LOG(Log::DEBUG, "Hyprland is stopping!");
+    LOG(Log::DEBUG, "MyWM is stopping!");
 
     // this stops the wayland loop, wl_display_run
     wl_display_terminate(m_wlDisplay);
@@ -580,11 +561,6 @@ void CCompositor::cleanup() {
     removeLockFile();
 
     m_isShuttingDown = true;
-
-#ifdef USES_SYSTEMD
-    if (NSystemd::sdBooted() > 0 && !Env::envEnabled("HYPRLAND_NO_SD_NOTIFY"))
-        NSystemd::sdNotify(0, "STOPPING=1");
-#endif
 
     cleanEnvironment();
 
@@ -776,7 +752,7 @@ void CCompositor::initManagers(eManagersInitStage stage) {
 }
 
 void CCompositor::createLockFile() {
-    const auto    PATH = std::format("{}/hyprland.lock", m_instancePath);
+    const auto    PATH = std::format("{}/mywm.lock", m_instancePath);
 
     std::ofstream ofs(PATH, std::ios::trunc);
 
@@ -786,7 +762,7 @@ void CCompositor::createLockFile() {
 }
 
 void CCompositor::removeLockFile() {
-    const auto PATH = std::format("{}/hyprland.lock", m_instancePath);
+    const auto PATH = std::format("{}/mywm.lock", m_instancePath);
 
     if (std::filesystem::exists(PATH))
         std::filesystem::remove(PATH);
@@ -795,40 +771,9 @@ void CCompositor::removeLockFile() {
 void CCompositor::startCompositor() {
     signal(SIGPIPE, SIG_IGN);
 
-    if (
-        /* Session-less Hyprland usually means a nest, don't update the env in that case */
-        m_aqBackend->hasSession() &&
-        /* Activation environment management is not disabled */
-        !Env::envEnabled("HYPRLAND_NO_SD_VARS") &&
-        /* Being executed under systemd */
-        !getenv("MANAGERPID")) {
-        const auto CMD =
-#ifdef USES_SYSTEMD
-            "systemctl --user import-environment DISPLAY WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE XDG_CURRENT_DESKTOP QT_QPA_PLATFORMTHEME PATH XDG_DATA_DIRS && hash "
-            "dbus-update-activation-environment 2>/dev/null && "
-#endif
-            "dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP HYPRLAND_INSTANCE_SIGNATURE QT_QPA_PLATFORMTHEME PATH XDG_DATA_DIRS";
-        Config::Supplementary::executor()->spawn(CMD);
-#ifdef USES_SYSTEMD
-        if (!Env::envEnabled("HYPRLAND_NO_SD_TARGET")) {
-            m_sdSessionTarget = true;
-            Config::Supplementary::executor()->spawn("systemctl --user start hyprland-session.target");
-        }
-#endif
-    }
-
     LOG(Log::DEBUG, "Running on WAYLAND_DISPLAY: {}", m_wlDisplaySocket);
 
     g_pHyprRenderer->setCursorFromName("left_ptr");
-
-#ifdef USES_SYSTEMD
-    if (NSystemd::sdBooted() > 0) {
-        // tell systemd that we are ready so it can start other bond, following, related units
-        if (!Env::envEnabled("HYPRLAND_NO_SD_NOTIFY"))
-            NSystemd::sdNotify(0, "READY=1");
-    } else
-        LOG(Log::DEBUG, "systemd integration is baked in but system itself is not booted à la systemd!");
-#endif
 
     createLockFile();
 
@@ -904,7 +849,7 @@ void CCompositor::performUserChecks() {
 
     if (!*PNOCHECKXDG) {
         const auto CURRENT_DESKTOP_ENV = getenv("XDG_CURRENT_DESKTOP");
-        if (!CURRENT_DESKTOP_ENV || std::string{CURRENT_DESKTOP_ENV} != "Hyprland") {
+        if (!CURRENT_DESKTOP_ENV || std::string_view{CURRENT_DESKTOP_ENV} != "MyWM") {
             Notification::overlay()->addNotification(
                 I18n::i18nEngine()->localize(I18n::TXT_KEY_NOTIF_EXTERNAL_XDG_DESKTOP, {{"value", CURRENT_DESKTOP_ENV ? CURRENT_DESKTOP_ENV : "unset"}}), CHyprColor{}, 15000,
                 ICON_WARNING);
@@ -964,10 +909,10 @@ void CCompositor::openSafeModeBox() {
 
             if (CACHE_HOME && CACHE_HOME[0] != '\0') {
                 reportPath += CACHE_HOME;
-                reportPath += "/hyprland/";
+                reportPath += "/mywm/";
             } else if (HOME && HOME[0] != '\0') {
                 reportPath += HOME;
-                reportPath += "/.cache/hyprland/";
+                reportPath += "/.cache/mywm/";
             }
             Hyprutils::OS::CProcess proc("xdg-open", {reportPath});
 

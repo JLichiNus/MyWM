@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.19)
 
-project(start-hyprland DESCRIPTION "Hyprland watchdog binary")
+project(start-mywm DESCRIPTION "MyWM watchdog binary")
 
 include(GNUInstallDirs)
 
@@ -32,12 +32,13 @@ endif()
 
 file(GLOB_RECURSE SRCFILES CONFIGURE_DEPENDS "src/*.cpp")
 
-add_executable(start-hyprland ${SRCFILES})
+add_executable(start-mywm ${SRCFILES})
+set_target_properties(start-mywm PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 
-target_link_libraries(start-hyprland PUBLIC PkgConfig::starthyprland_deps)
-target_link_libraries(start-hyprland PUBLIC glaze::glaze)
+target_link_libraries(start-mywm PUBLIC PkgConfig::starthyprland_deps)
+target_link_libraries(start-mywm PUBLIC glaze::glaze)
 
-install(TARGETS start-hyprland)
+install(TARGETS start-mywm)
 
 if(CMAKE_BUILD_TYPE MATCHES Debug OR CMAKE_BUILD_TYPE MATCHES DEBUG)
   set(CMAKE_EXECUTABLE_ENABLE_EXPORTS TRUE)

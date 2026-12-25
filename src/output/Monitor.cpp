@@ -44,6 +44,8 @@
 #include "../state/WorkspacePlacementController.hpp"
 #include "../state/WorkspaceState.hpp"
 #include "../state/workspace/LifecyclePolicyAdapter.hpp"
+#include "../state/workspace/Grid.hpp"
+#include "../state/workspace/Overview.hpp"
 #include "../workspace/query/Query.hpp"
 #include "../helpers/time/Time.hpp"
 #include "../desktop/view/LayerSurface.hpp"
@@ -382,6 +384,8 @@ void CMonitor::onConnect(bool noRule) {
 }
 
 void CMonitor::onDisconnect(bool destroy) {
+    State::Workspace::Grid::cancel(m_self.lock());
+    State::Workspace::Overview::dismiss(m_self.lock());
     Event::bus()->m_events.monitor.preRemoved.emit(m_self.lock());
     CScopeGuard x = {[this]() {
         if (g_pCompositor->m_isShuttingDown)
@@ -1325,7 +1329,7 @@ static bool shouldWraparound(const Workspace::WorkspaceIDContainer id1, const Wo
     return std::min(id1, id2) == lowestID && std::max(id1, id2) == highestID;
 }
 
-void CMonitor::changeWorkspace(const PHLWORKSPACE& pWorkspace, bool internal, bool noMouseMove, bool noFocus) {
+void CMonitor::changeWorkspace(const PHLWORKSPACE& pWorkspace, bool internal, bool noMouseMove, bool noFocus, bool preserveDrag) {
     if (!pWorkspace)
         return;
 
@@ -1340,11 +1344,16 @@ void CMonitor::changeWorkspace(const PHLWORKSPACE& pWorkspace, bool internal, bo
     if (pWorkspace == m_activeWorkspace)
         return;
 
-    auto constraintGuard = g_pInputManager->pointerConstraints().suspend();
+    if (State::Workspace::Overview::activeOn(m_self.lock()))
+        State::Workspace::Overview::dismiss(m_self.lock());
+
+    const bool GRID_SLIDE      = State::Workspace::Grid::onWorkspaceChange(m_self.lock(), pWorkspace, internal);
+    auto       constraintGuard = g_pInputManager->pointerConstraints().suspend();
 
     if (!internal) {
         g_pInputManager->m_emptyFocusCursorSet = false;
-        g_pInputManager->releaseAllMouseButtons();
+        if (!preserveDrag)
+            g_pInputManager->releaseAllMouseButtons();
     }
 
     const auto POLDWORKSPACE = m_activeWorkspace;
@@ -1358,13 +1367,15 @@ void CMonitor::changeWorkspace(const PHLWORKSPACE& pWorkspace, bool internal, bo
     pWorkspace->setVisible(true);
 
     if (!internal) {
-        const auto NEW_ID     = pWorkspace->numberedID();
-        const auto OLD_ID     = POLDWORKSPACE ? POLDWORKSPACE->numberedID() : std::nullopt;
-        const auto ANIMTOLEFT = NEW_ID && OLD_ID && (shouldWraparound(*NEW_ID, *OLD_ID) ^ (*NEW_ID > *OLD_ID));
-        const auto ANIMSTYLE  = pWorkspace->m_animationStyle;
-        if (POLDWORKSPACE)
-            Animation::Workspace::startAnimation(POLDWORKSPACE, Animation::Workspace::ANIMATION_TYPE_OUT, ANIMTOLEFT, false, ANIMSTYLE);
-        Animation::Workspace::startAnimation(pWorkspace, Animation::Workspace::ANIMATION_TYPE_IN, ANIMTOLEFT, false, ANIMSTYLE);
+        if (!GRID_SLIDE) {
+            const auto NEW_ID     = pWorkspace->numberedID();
+            const auto OLD_ID     = POLDWORKSPACE ? POLDWORKSPACE->numberedID() : std::nullopt;
+            const auto ANIMTOLEFT = NEW_ID && OLD_ID && (shouldWraparound(*NEW_ID, *OLD_ID) ^ (*NEW_ID > *OLD_ID));
+            const auto ANIMSTYLE  = pWorkspace->m_animationStyle;
+            if (POLDWORKSPACE)
+                Animation::Workspace::startAnimation(POLDWORKSPACE, Animation::Workspace::ANIMATION_TYPE_OUT, ANIMTOLEFT, false, ANIMSTYLE);
+            Animation::Workspace::startAnimation(pWorkspace, Animation::Workspace::ANIMATION_TYPE_IN, ANIMTOLEFT, false, ANIMSTYLE);
+        }
 
         // move pinned windows
         for (auto const& w : Desktop::windowState()->windows()) {
@@ -1372,8 +1383,13 @@ void CMonitor::changeWorkspace(const PHLWORKSPACE& pWorkspace, bool internal, bo
                 w->layoutTarget()->assignToSpace(pWorkspace->space());
         }
 
-        if (!noFocus && !Desktop::focusState()->monitor()->m_activeSpecialWorkspace &&
-            !(Desktop::focusState()->window() && (Desktop::focusState()->window()->m_state & WINDOW_STATE_PINNED) && Desktop::focusState()->window()->m_monitor == m_self)) {
+        if (preserveDrag) {
+            if (const auto DRAG = g_layoutManager->dragController()->target(); DRAG && DRAG->workspace() != pWorkspace) {
+                DRAG->assignToSpace(pWorkspace->space());
+                DRAG->warpPositionSize();
+            }
+        } else if (!noFocus && !Desktop::focusState()->monitor()->m_activeSpecialWorkspace &&
+                   !(Desktop::focusState()->window() && (Desktop::focusState()->window()->m_state & WINDOW_STATE_PINNED) && Desktop::focusState()->window()->m_monitor == m_self)) {
             static auto PFOLLOWMOUSE = CConfigValue<Config::INTEGER>("input:follow_mouse");
 
             auto        pWindow = pWorkspace->getLastFocusedWindow();
@@ -1743,7 +1759,9 @@ uint32_t CMonitor::isSolitaryBlocked(bool full) {
             return reasons;
     }
 
-    if (PWORKSPACE->m_renderOffset->value() != Vector2D{}) {
+    const auto DRAGGED = g_layoutManager->dragController()->gridDraggedWindow();
+    if (PWORKSPACE->m_renderOffset->value() != Vector2D{} || State::Workspace::Grid::slide(m_self.lock()) || (DRAGGED && DRAGGED->m_monitor == m_self) ||
+        State::Workspace::Overview::visibleOn(m_self.lock())) {
         reasons |= SC_OFFSET;
         if (!full)
             return reasons;

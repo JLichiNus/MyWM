@@ -32,30 +32,30 @@ std::optional<std::string> NFsUtils::getDataHome() {
         basePath = std::filesystem::path(HOME) / ".local" / "share";
     }
 
-    const std::filesystem::path hyprlandDataDir = basePath / "hyprland";
+    const std::filesystem::path dataDir = basePath / "mywm";
     std::error_code             ec;
 
-    const bool                  created = std::filesystem::create_directories(hyprlandDataDir, ec);
+    const bool                  created = std::filesystem::create_directories(dataDir, ec);
     if (ec) {
-        LOG(Log::ERR, "FsUtils::getDataHome: failed to create data directory '{}': {}", hyprlandDataDir.string(), ec.message());
+        LOG(Log::ERR, "FsUtils::getDataHome: failed to create data directory '{}': {}", dataDir.string(), ec.message());
         return std::nullopt;
     }
 
-    if (!std::filesystem::is_directory(hyprlandDataDir, ec) || ec) {
-        LOG(Log::ERR, "FsUtils::getDataHome: path '{}' exists, but is not a directory", hyprlandDataDir.string());
+    if (!std::filesystem::is_directory(dataDir, ec) || ec) {
+        LOG(Log::ERR, "FsUtils::getDataHome: path '{}' exists, but is not a directory", dataDir.string());
         return std::nullopt;
     }
 
     if (created) {
-        LOG(Log::DEBUG, "FsUtils::getDataHome: created new hyprland data directory: {}", hyprlandDataDir.string());
-        std::filesystem::permissions(hyprlandDataDir, std::filesystem::perms::owner_all, std::filesystem::perm_options::replace, ec);
+        LOG(Log::DEBUG, "FsUtils::getDataHome: created new MyWM data directory: {}", dataDir.string());
+        std::filesystem::permissions(dataDir, std::filesystem::perms::owner_all, std::filesystem::perm_options::replace, ec);
 
         if (ec) {
-            LOG(Log::WARN, "FsUtils::getDataHome: couldn't set perms on '{}': {}. Proceeding anyways.", hyprlandDataDir.string(), ec.message());
+            LOG(Log::WARN, "FsUtils::getDataHome: couldn't set perms on '{}': {}. Proceeding anyways.", dataDir.string(), ec.message());
         }
     }
 
-    return hyprlandDataDir.string();
+    return dataDir.string();
 }
 
 std::optional<std::string> NFsUtils::readFileAsString(const std::string& path) {

@@ -22,17 +22,6 @@ add_custom_command(
 
 target_link_libraries(hyprtester PUBLIC PkgConfig::hyprtester_deps)
 
-install(TARGETS hyprtester)
-
-install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/test.lua
-        DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/hypr)
-
-install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/lua-require
-        DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/hypr)
-
-install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/plugin/hyprtestplugin.so
-        DESTINATION ${CMAKE_INSTALL_PREFIX}/lib)
-
 file(WRITE ${CMAKE_CURRENT_SOURCE_DIR}/src/tests/clients/build.hpp
   "#include <string>\n"
   "static const std::string binaryDir = \"${CMAKE_CURRENT_BINARY_DIR}\";"

@@ -9,16 +9,11 @@
 #include <hyprutils/math/Mat3x3.hpp>
 #include <hyprutils/math/Region.hpp>
 #include <hyprutils/math/Vector2D.hpp>
+#include <array>
 
 namespace Render {
     class CSceneResources;
-    const std::vector<const char*> ASSET_PATHS = {
-#ifdef DATAROOTDIR
-        DATAROOTDIR,
-#endif
-        "/usr/share",
-        "/usr/local/share",
-    };
+    extern const std::array<const char*, 2> ASSET_PATHS;
 
     enum eDamageTrackingModes : int8_t {
         DAMAGE_TRACKING_INVALID = -1,

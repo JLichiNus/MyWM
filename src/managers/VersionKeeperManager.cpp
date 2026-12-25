@@ -47,15 +47,15 @@ CVersionKeeperManager::CVersionKeeperManager() {
         return;
     }
 
-    if (!NFsUtils::executableExistsInPath("hyprland-update-screen")) {
-        LOG(Log::ERR, "CVersionKeeperManager: hyprland-update-screen doesn't seem to exist, skipping notif about update...");
+    if (!NFsUtils::executableExistsInPath("mywm-update-screen")) {
+        LOG(Log::DEBUG, "CVersionKeeperManager: mywm-update-screen is unavailable, skipping update notification");
         return;
     }
 
     m_fired = true;
 
     g_pEventLoopManager->doLater([]() {
-        CProcess proc("hyprland-update-screen", {"--new-version", HYPRLAND_VERSION});
+        CProcess proc("mywm-update-screen", {"--new-version", HYPRLAND_VERSION});
         proc.runAsync();
     });
 }

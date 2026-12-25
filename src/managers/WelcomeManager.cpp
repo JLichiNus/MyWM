@@ -21,14 +21,14 @@ CWelcomeManager::CWelcomeManager() {
         return;
     }
 
-    if (!NFsUtils::executableExistsInPath("hyprland-welcome")) {
+    if (!NFsUtils::executableExistsInPath("mywm-welcome")) {
         LOG(Log::DEBUG, "[welcome] skipping, no welcome app");
         return;
     }
 
     m_fired = true;
 
-    CProcess welcome("hyprland-welcome", {});
+    CProcess welcome("mywm-welcome", {});
     welcome.runAsync();
 }
 

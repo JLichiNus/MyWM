@@ -121,7 +121,7 @@ TEST_CASE(luaDevicesEnumerationAndHyprctlParity) {
     // Convert the independent IPC snapshot into Lua assertions, including field-name
     // translations. jq's JSON quoting also quotes these device strings for Lua.
     Hyprutils::OS::CProcess parity("bash", {"-c", R"(set -o pipefail
-        hyprctl -j devices | jq -r '
+        mywmctl -j devices | jq -r '
             def lua_fields:
                 to_entries | map("[" + (.key | tojson) + "]=" + (.value | tojson)) | join(",");
             ([.mice[] | . + {type: "pointer", default_speed: .defaultSpeed, scroll_factor: .scrollFactor}
@@ -142,7 +142,7 @@ TEST_CASE(luaDevicesEnumerationAndHyprctlParity) {
             "end"
         '
     )"});
-    parity.addEnv("HYPRLAND_INSTANCE_SIGNATURE", HIS);
+    parity.addEnv("MYWM_INSTANCE_SIGNATURE", HIS);
     parity.runSync();
     ASSERT(parity.exitCode(), 0);
     ASSERT(parity.stdOut().empty(), false);
